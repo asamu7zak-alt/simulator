@@ -6,10 +6,17 @@
 <style>
 
 #videoContainer{
-    position:relative;
-    display:inline-block;
     width:100%;
     max-width:800px;
+    overflow:hidden;
+    position:relative;
+}
+
+#video{
+
+    width:125%;
+
+    margin-left:-25%;
 }
 
 #overlay{
@@ -54,7 +61,7 @@
 id="video"
 controls
 playsinline
-style="width:100%;max-width:800px;background:black;">
+style="background:black;">
 </video>
 
 <div id="overlay">
@@ -243,7 +250,7 @@ function exitTrade(){
     "損失累計: " +
     Math.round(grossLoss) +
     "円";
-
+f
     tradeCount++;
 
     if(profit > 0){
