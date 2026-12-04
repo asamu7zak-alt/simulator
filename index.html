@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<body>
+
+<h1>動画テスト</h1>
+
+<input type="file" id="videoFile">
+
+<br><br>
+
+<video
+id="video"
+controls
+style="width:800px;height:450px;background:black;">
+</video>
+
+<br><br>
+
+<button onclick="buy()">
+買い
+</button>
+
+<button onclick="sell()">
+売り
+</button>
+
+<button onclick="exitTrade()">
+決済
+</button>
+
+<div id="status">
+ポジションなし
+</div>
+
+<div id="total">
+累計: 0円
+</div>
+
+<div id="grossProfit">
+利益累計: 0円
+</div>
+
+<div id="grossLoss">
+損失累計: 0円
+</div>
+
+<div id="winrate">
+勝率: 0%
+</div>
+
+<script>
+
+let grossProfit = 0;
+let grossLoss = 0;
+let tradeCount = 0;
+let winCount = 0;
+let totalProfit = 0;
+let positionPrice = null;
+let positionType = null;
+
+const fileInput =
+document.getElementById("videoFile");
+
+const video =
+document.getElementById("video");
+
+fileInput.addEventListener(
+"change",
+function(e){
+
+    const file=e.target.files[0];
+
+    if(!file)return;
+
+    video.src=
+    URL.createObjectURL(file);
+
+}
+);
+
+function buy(){
+
+    const text =
+        prompt("買い建値を入力");
+
+    if(text === null) return;
+
+    const price =
+        parseFloat(text);
+
+    if(isNaN(price)) return;
+
+    positionPrice = price;
+    positionType = "LONG";
+
+    document
+        .getElementById("status")
+        .innerText =
+        "買い保有中 : " +
+        price.toFixed(1);
+}
+
+function sell(){
+
+    const text =
+        prompt("売り建値を入力");
+
+    if(text === null) return;
+
+    const price =
+        parseFloat(text);
+
+    if(isNaN(price)) return;
+
+    positionPrice = price;
+    positionType = "SHORT";
+
+    document
+        .getElementById("status")
+        .innerText =
+        "売り保有中 : " +
+        price.toFixed(1);
+}
+
+function exitTrade(){
+
+    if(positionPrice === null){
+
+        alert("ポジションなし");
+        return;
+    }
+
+    const text =
+        prompt("決済値を入力");
+
+    if(text === null) return;
+
+    const exitPrice =
+        parseFloat(text);
+
+    if(isNaN(exitPrice)) return;
+
+    let profit = 0;
+
+    if(positionType === "LONG"){
+
+        profit =
+            (exitPrice - positionPrice)
+            * 100;
+
+    }else{
+
+        profit =
+            (positionPrice - exitPrice)
+            * 100;
+    }
+
+    if(profit > 0){
+
+        grossProfit += profit;
+
+    }else{
+
+        grossLoss += profit;
+    }
+
+    totalProfit += profit;
+
+    document
+    .getElementById("total")
+    .innerText =
+    "累計: " +
+    Math.round(totalProfit) +
+    "円";    
+
+    document
+        .getElementById("status")
+        .innerText =
+        positionPrice.toFixed(1)
+        + " → "
+        + exitPrice.toFixed(1)
+        + " 損益 "
+        + Math.round(profit)
+        + "円";
+
+    document
+    .getElementById("grossProfit")
+    .innerText =
+    "利益累計: " +
+    Math.round(grossProfit) +
+    "円";
+
+    document
+    .getElementById("grossLoss")
+    .innerText =
+    "損失累計: " +
+    Math.round(grossLoss) +
+    "円";
+
+    tradeCount++;
+
+    if(profit > 0){
+        winCount++;
+    }
+
+    let rate =
+        winCount /
+        tradeCount *
+        100;
+
+    document
+    .getElementById("winrate")
+    .innerText =
+    "勝率: " +
+    rate.toFixed(1) +
+    "%";
+
+    positionPrice = null;
+    positionType = null;
+}
+
+</script>
+
+</body>
+</html>
