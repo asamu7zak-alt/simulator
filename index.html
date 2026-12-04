@@ -1,5 +1,45 @@
 <!DOCTYPE html>
 <html>
+
+<head>
+
+<style>
+
+#videoContainer{
+    position:relative;
+    display:inline-block;
+    width:100%;
+    max-width:800px;
+}
+
+#overlay{
+    position:absolute;
+    top:10px;
+    left:10px;
+    z-index:999;
+}
+
+#overlay button{
+
+    width:80px;
+    height:45px;
+
+    font-size:18px;
+
+    margin-right:5px;
+
+    border:none;
+    border-radius:8px;
+
+    background:rgba(0,0,0,0.7);
+
+    color:white;
+}
+
+</style>
+
+</head>
+
 <body>
 
 <h1>動画テスト</h1>
@@ -8,13 +48,16 @@
 
 <br><br>
 
+<div id="videoContainer">
+
 <video
 id="video"
 controls
-style="width:800px;height:450px;background:black;">
+playsinline
+style="width:100%;max-width:800px;background:black;">
 </video>
 
-<br><br>
+<div id="overlay">
 
 <button onclick="buy()">
 買い
@@ -27,6 +70,10 @@ style="width:800px;height:450px;background:black;">
 <button onclick="exitTrade()">
 決済
 </button>
+
+</div>
+
+</div>
 
 <div id="status">
 ポジションなし
