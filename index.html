@@ -138,11 +138,11 @@ zoom:4;
 <canvas
 id="debugCanvas"
 width="600"
-height="150"
+height="240"
 style="
 border:3px solid red;
 width:600px;
-height:150px;
+height:240px;
 background:yellow;
 display:block;
 ">
@@ -152,8 +152,8 @@ display:block;
 
 const ROI_X = 258;
 const ROI_Y = 48;
-const ROI_W = 40;
-const ROI_H = 20;
+const ROI_W = 72;
+const ROI_H = 15;
 
 const roiBox =
 document.getElementById("roiBox");
@@ -355,7 +355,7 @@ async function testOCR2() {
     const rctx = roi.getContext("2d");
 
     roi.width = 600;
-    roi.height = 150;
+    roi.height = 240;
 
     // 画面上の表示サイズと動画本来の解像度の比率を計算
     const displayW = video.clientWidth;
@@ -500,7 +500,7 @@ async function testOCR() {
     const data = imgData.data;
 
     // 数字の色や明るさに合わせて調整（例: 80〜160の間で試す）
-    const THRESHOLD = 10;
+    const THRESHOLD = 50;
 
     for (let i = 0; i < data.length; i += 4) {
         // 赤・緑・青のうち最も強い成分を使うと、赤や緑の文字も拾いやすくなります
