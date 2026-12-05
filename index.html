@@ -141,7 +141,7 @@ body {
 </div>
 
 <script>
-// 動画元レイアウト上の黄色枠座標（基準サイズ時のCSSピクセル基準）
+// 当初のROI座標（基準サイズ時のCSSピクセル基準）
 const ROI_X = 265;
 const ROI_Y = 51;
 const ROI_W = 25;
@@ -173,8 +173,8 @@ const roiBox = document.getElementById("roiBox");
 function applyCropLayout() {
     const scaledW = BASE_VIDEO_W * ZOOM;
     const scaledH = BASE_VIDEO_H * ZOOM;
+    const baseOffsetX = SHIFT_LEFT / ZOOM;
 
-    // 4倍拡大した表示エリアサイズ
     videoContainer.style.width = scaledW + "px";
     videoContainer.style.height = scaledH + "px";
 
@@ -184,9 +184,9 @@ function applyCropLayout() {
     video.style.width = BASE_VIDEO_W + "px";
     video.style.height = BASE_VIDEO_H + "px";
     video.style.transformOrigin = "top left";
-    video.style.transform = `scale(${ZOOM}) translateX(${-(SHIFT_LEFT / ZOOM)}px)`;
+    video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
 
-    roiBox.style.left = ((ROI_X - (SHIFT_LEFT / ZOOM)) * ZOOM) + "px";
+    roiBox.style.left = ((ROI_X - baseOffsetX) * ZOOM) + "px";
     roiBox.style.top = (ROI_Y * ZOOM) + "px";
     roiBox.style.width = (ROI_W * ZOOM) + "px";
     roiBox.style.height = (ROI_H * ZOOM) + "px";
