@@ -332,6 +332,13 @@ async function testOCR(){
     roi.width = 600;
     roi.height = 240;
 
+    const img = roi.toDataURL();
+
+    const w = window.open();
+    w.document.write(
+        '<img src="' + img + '">'
+    );
+
     rctx.drawImage(
 
         video,
