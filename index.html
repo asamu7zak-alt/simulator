@@ -129,7 +129,7 @@ body {
 
     <div id="panel">
     <div id="status">ポジションなし</div>
-    <div id="lastProfit">今回の損益: ---</div>
+    <div id="lastProfit">今回損益: ---</div>
     <div id="lastTrade">直近取引: ---</div>
     <div id="total">累計: 0円</div>
     <div id="grossProfit">利益累計: 0円</div>
@@ -324,14 +324,8 @@ function updateSummaryUI() {
     const grossLossEl = document.getElementById("grossLoss");
     const winrateEl = document.getElementById("winrate");
 
-    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`;
-    totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
-
-    grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
-    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
-
-    const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
-    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
+    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`; totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";  grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
+    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;  const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0; winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
 }
 
 // 買いエントリー
@@ -353,32 +347,7 @@ async function buy() {
 
         positionPrice = price;
         positionType = "LONG";
-        statusEl.innerText = `買い保有中 : ${price.toFixed(1)}`;
-    } finally {
-        isBusy = false;
-    }
-}
-
-// 空売りエントリー
-async function sell() {
-    if (isBusy) return;
-    isBusy = true;
-
-    const statusEl = document.getElementById("status");
-    const prevStatus = statusEl.innerText;
-    statusEl.innerText = "売り価格を読み取り中...";
-
-    try {
-        const price = await readCurrentPrice();
-        if (price === null) {
-            statusEl.innerText = prevStatus;
-            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
-            return;
-        }
-
-        positionPrice = price;
-        positionType = "SHORT";
-        statusEl.innerText = `売り保有中 : ${price.toFixed(1)}`;
+        statusEl.innerText = `買い保有中 : ${price.toFixed(1)}`; } finally { isBusy = false; } }  // 空売りエントリー async function sell() { if (isBusy) return; isBusy = true;  const statusEl = document.getElementById("status"); const prevStatus = statusEl.innerText; statusEl.innerText = "売り価格を読み取り中...";  try { const price = await readCurrentPrice(); if (price === null) { statusEl.innerText = prevStatus; alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。"); return; }  positionPrice = price; positionType = "SHORT"; statusEl.innerText = `売り保有中 : ${price.toFixed(1)}`;
     } finally {
         isBusy = false;
     }
@@ -426,44 +395,8 @@ async function exitTrade() {
         const profitRounded = Math.round(profit);
 
         const lastProfitEl = document.getElementById("lastProfit");
-        lastProfitEl.innerText = `今回の損益(${sideLabel}): ${profitRounded.toLocaleString()}円`;
+        lastProfitEl.innerText = `今回損益(${sideLabel}):${profitRounded.toLocaleString()}円`;
         lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
 
         document.getElementById("lastTrade").innerText =
-            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
-
-        statusEl.innerText = "ポジションなし";
-        updateSummaryUI();
-
-        positionPrice = null;
-        positionType = null;
-    } finally {
-        isBusy = false;
-    }
-}
-
-// OCR単体テスト用
-async function testOCR() {
-    if (isBusy) return;
-    isBusy = true;
-
-    const statusEl = document.getElementById("status");
-    statusEl.innerText = "OCRテスト中...";
-
-    try {
-        const price = await readCurrentPrice();
-        if (price === null) {
-            alert("認識失敗");
-            statusEl.innerText = "OCR完了: 失敗";
-        } else {
-            alert("認識結果: " + price);
-            statusEl.innerText = "OCR完了: " + price;
-        }
-    } finally {
-        isBusy = false;
-    }
-}
-</script>
-
-</body>
-</html>
+            `直近取引(${sideLabel}):${positionPrice
