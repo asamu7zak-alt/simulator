@@ -21,6 +21,19 @@ h1 {
 
 #videoFile {
     font-size: 28px;
+    max-width: 100%;
+}
+
+#videoFile::file-selector-button {
+    padding: 14px 24px;
+    margin-right: 12px;
+    font-size: 24px;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    background: #333;
+    color: #fff;
+    cursor: pointer;
 }
 
 #videoContainer {
@@ -42,12 +55,12 @@ h1 {
 
 #overlay {
     position: absolute;
-    bottom: 215px; /* #panel（bottom: 45px）の少し上に来るよう調整 */
+    bottom: 215px; /* 下段エリア（#bottomControls）の少し上に来るよう調整 */
     left: 10px;
     z-index: 999;
-    width: 240px; /* +10秒の右で折り返して下に再生・一時停止を並べる幅 */
+    width: fit-content;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 5px;
 }
 
@@ -62,6 +75,7 @@ h1 {
     background: rgba(0, 0, 0, 0.78);
     color: white;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 #overlay button:hover {
@@ -76,17 +90,47 @@ h1 {
     pointer-events: none;
 }
 
-#panel {
+#bottomControls {
     position: absolute;
     bottom: 45px; /* 動画の再生バーと重ならない高さ（必要に応じて調整） */
     left: 10px;
     z-index: 999;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+#panel {
     padding: 8px 12px;
     background: rgba(20, 20, 20, 0.78); /* 後ろの動画が少し透ける半透明 */
     border-radius: 8px;
     font-size: 13px;
     line-height: 1.4;
     pointer-events: none; /* パネルの上からでも動画のタップ・操作ができるようにする */
+}
+
+#playbackButtons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#playbackButtons button {
+    min-width: 64px;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 15px;
+    font-weight: bold;
+    border: none;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.78);
+    color: white;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#playbackButtons button:hover {
+    background: rgba(60, 60, 60, 0.9);
 }
 
 #status {
@@ -135,8 +179,6 @@ h1 {
         <button onclick="exitTrade()">決済</button>
         <button onclick="seekVideo(-10)">-10秒</button>
         <button onclick="seekVideo(10)">+10秒</button>
-        <button onclick="playVideo()">再生</button>
-        <button onclick="pauseVideo()">一時停止</button>
     </div>
 
     <div id="videoStage">
@@ -144,15 +186,22 @@ h1 {
         <div id="roiBox"></div>
     </div>
 
-    <div id="panel">
-    <div id="status">ポジションなし</div>
-    <div id="lastProfit">今回損益: ---</div>
-    <div id="lastTrade">直近取引: ---</div>
-    <div id="total">累計: 0円</div>
-    <div id="grossProfit">利益累計: 0円</div>
-    <div id="grossLoss">損失累計: 0円</div>
-    <div id="winrate">勝率: 0.0%</div>
-    </div>    
+    <div id="bottomControls">
+        <div id="panel">
+            <div id="status">ポジションなし</div>
+            <div id="lastProfit">今回損益: ---</div>
+            <div id="lastTrade">直近取引: ---</div>
+            <div id="total">累計: 0円</div>
+            <div id="grossProfit">利益累計: 0円</div>
+            <div id="grossLoss">損失累計: 0円</div>
+            <div id="winrate">勝率: 0.0%</div>
+        </div>
+
+        <div id="playbackButtons">
+            <button onclick="playVideo()">再生</button>
+            <button onclick="pauseVideo()">停止</button>
+        </div>
+    </div>
 </div>
 
 <div class="debug-area">
@@ -219,7 +268,7 @@ function playVideo() {
     video.play();
 }
 
-// 動画を一時停止する
+// 動画を停止（一時停止）する
 function pauseVideo() {
     if (!video.src) {
         alert("動画を読み込んでください");
@@ -450,70 +499,4 @@ async function exitTrade() {
 
     try {
         const exitPrice = await readCurrentPrice();
-        if (exitPrice === null) {
-            statusEl.innerText = prevStatus;
-            alert("決済価格を取得できませんでした。枠位置や動画フレームを確認してください。");
-            return;
-        }
-
-        const diff = positionType === "LONG"
-            ? (exitPrice - positionPrice)
-            : (positionPrice - exitPrice);
-
-        const profit = diff * SHARES;
-
-        if (profit > 0) {
-            grossProfit += profit;
-            winCount++;
-        } else {
-            grossLoss += profit;
-        }
-
-        totalProfit += profit;
-        tradeCount++;
-
-        const sideLabel = positionType === "LONG" ? "買い" : "空売り";
-        const profitRounded = Math.round(profit);
-
-        const lastProfitEl = document.getElementById("lastProfit");
-        lastProfitEl.innerText = `今回損益(${sideLabel}): ${profitRounded.toLocaleString()}円`;
-        lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
-
-        document.getElementById("lastTrade").innerText =
-            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
-
-        statusEl.innerText = "ポジションなし";
-        updateSummaryUI();
-
-        positionPrice = null;
-        positionType = null;
-    } finally {
-        isBusy = false;
-    }
-}
-
-// OCR単体テスト用
-async function testOCR() {
-    if (isBusy) return;
-    isBusy = true;
-
-    const statusEl = document.getElementById("status");
-    statusEl.innerText = "OCRテスト中...";
-
-    try {
-        const price = await readCurrentPrice();
-        if (price === null) {
-            alert("認識失敗");
-            statusEl.innerText = "OCR完了: 失敗";
-        } else {
-            alert("認識結果: " + price);
-            statusEl.innerText = "OCR完了: " + price;
-        }
-    } finally {
-        isBusy = false;
-    }
-}
-</script>
-
-</body>
-</html>
+        if (exitPrice
