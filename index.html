@@ -135,12 +135,25 @@ border:1px solid red;
 zoom:4;
 ">
 
+<canvas
+id="debugCanvas"
+width="600"
+height="240"
+style="
+border:3px solid red;
+width:600px;
+height:240px;
+background:yellow;
+display:block;
+">
+</canvas>
+
 <script>
 
 const ROI_X = 261;
 const ROI_Y = 50;
-const ROI_W = 32;
-const ROI_H = 8;
+const ROI_W = 64;
+const ROI_H = 16;
 
 const roiBox =
 document.getElementById("roiBox");
@@ -343,6 +356,12 @@ async function testOCR(){
     roi.width = 600;
     roi.height = 240;
 
+    alert(
+    video.videoWidth +
+    " x " +
+    video.videoHeight
+    );
+
     rctx.drawImage(
 
         video,
@@ -395,6 +414,20 @@ async function testOCR(){
         0
     );
 
+    const debugCanvas =
+    document.getElementById(
+        "debugCanvas"
+    );
+
+    const debugCtx =
+    debugCanvas.getContext("2d");
+
+    debugCtx.drawImage(
+        roi,
+        0,
+        0
+    );
+
     const img = roi.toDataURL();
 
     document.getElementById(
@@ -420,6 +453,8 @@ async function testOCR(){
     alert(
         result.data.text
     );
+
+
 
     document
     .getElementById("status")
