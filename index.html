@@ -129,6 +129,7 @@ body {
 
     <div id="panel">
     <div id="status">ポジションなし</div>
+    <div id="lastProfit">今回の損益: ---</div>
     <div id="lastTrade">直近取引: ---</div>
     <div id="total">累計: 0円</div>
     <div id="grossProfit">利益累計: 0円</div>
@@ -424,8 +425,12 @@ async function exitTrade() {
         const sideLabel = positionType === "LONG" ? "買い" : "空売り";
         const profitRounded = Math.round(profit);
 
+        const lastProfitEl = document.getElementById("lastProfit");
+        lastProfitEl.innerText = `今回の損益(${sideLabel}): ${profitRounded.toLocaleString()}円`;
+        lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
+
         document.getElementById("lastTrade").innerText =
-            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)} (損益 ${profitRounded.toLocaleString()}円)`;
+            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
 
         statusEl.innerText = "ポジションなし";
         updateSummaryUI();
