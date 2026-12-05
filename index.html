@@ -64,18 +64,22 @@ body {
 }
 
 #panel {
-    margin-top: 12px;
-    padding: 12px 16px;
-    max-width: 768px;
-    background: #242424;
+    position: absolute;
+    bottom: 45px; /* 動画の再生バーと重ならない高さ（必要に応じて調整） */
+    left: 10px;
+    z-index: 999;
+    padding: 8px 12px;
+    background: rgba(20, 20, 20, 0.78); /* 後ろの動画が少し透ける半透明 */
     border-radius: 8px;
-    line-height: 1.7;
+    font-size: 13px;
+    line-height: 1.4;
+    pointer-events: none; /* パネルの上からでも動画のタップ・操作ができるようにする */
 }
 
 #status {
-    font-size: 18px;
+    font-size: 15px;
     font-weight: bold;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
 }
 
 .profit-pos {
@@ -122,15 +126,15 @@ body {
         <video id="video" controls playsinline></video>
         <div id="roiBox"></div>
     </div>
-</div>
 
-<div id="panel">
+    <div id="panel">
     <div id="status">ポジションなし</div>
     <div id="lastTrade">直近取引: ---</div>
     <div id="total">累計: 0円</div>
     <div id="grossProfit">利益累計: 0円</div>
     <div id="grossLoss">損失累計: 0円</div>
     <div id="winrate">勝率: 0.0%</div>
+    </div>    
 </div>
 
 <div class="debug-area">
