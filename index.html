@@ -345,36 +345,40 @@ function exitTrade(){
     positionType = null;
 }
 
-async function testOCR(){
+async function testOCR() {
+    if (!video.videoWidth || !video.videoHeight) {
+        alert("動画を読み込んでください");
+        return;
+    }
 
-    const roi =
-    document.createElement("canvas");
-
-    const rctx =
-    roi.getContext("2d");
+    const roi = document.createElement("canvas");
+    const rctx = roi.getContext("2d");
 
     roi.width = 600;
     roi.height = 240;
 
-    alert(
-    video.videoWidth +
-    " x " +
-    video.videoHeight
-    );
+    // 画面上の表示サイズと動画本来の解像度の比率を計算
+    const displayW = video.clientWidth;
+    const displayH = video.clientHeight;
+    const scaleX = video.videoWidth / displayW;
+    const scaleY = video.videoHeight / displayH;
+
+    // 黄色枠（CSS座標）→ 動画元データ座標へ変換
+    const sx = ROI_X * scaleX;
+    const sy = ROI_Y * scaleY;
+    const sw = ROI_W * scaleX;
+    const sh = ROI_H * scaleY;
 
     rctx.drawImage(
-
         video,
-
-        ROI_X,
-        ROI_Y,
-        ROI_W,
-        ROI_H,
-
+        sx,
+        sy,
+        sw,
+        sh,
         0,
         0,
-        600,
-        240
+        roi.width,
+        roi.height
     );
 
     document
