@@ -1,483 +1,197 @@
 <!DOCTYPE html>
-<html>
+<html lang="ja">
 
 <head>
+<meta charset="UTF-8">
+<title>トレードシミュレーションツール</title>
 
 <style>
-
-#videoContainer{
-    width:100%;
-    max-width:800px;
-    overflow:hidden;
-    position:relative;
+body {
+    font-family: sans-serif;
+    margin: 20px;
+    background: #181818;
+    color: #f0f0f0;
 }
 
-#video{
-    width:100%;
-    margin-left:0;
+#videoContainer {
+    width: 100%;
+    max-width: 800px;
+    overflow: hidden;
+    position: relative;
+    background: black;
 }
 
-#overlay{
-    position:absolute;
-    top:10px;
-    left:10px;
-    z-index:999;
+#video {
+    width: 100%;
+    margin-left: 0;
+    display: block;
 }
 
-#overlay button{
-
-    width:80px;
-    height:45px;
-
-    font-size:18px;
-
-    margin-right:5px;
-
-    border:none;
-    border-radius:8px;
-
-    background:rgba(0,0,0,0.7);
-
-    color:white;
+#overlay {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 999;
 }
 
-#roiBox{
-
-    position:absolute;
-
-    border:1px solid yellow;
-
-    background:transparent;
-
-    z-index:99999;
-
-    pointer-events:none;
+#overlay button {
+    width: 85px;
+    height: 45px;
+    font-size: 18px;
+    font-weight: bold;
+    margin-right: 6px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.78);
+    color: white;
+    cursor: pointer;
 }
 
+#overlay button:hover {
+    background: rgba(60, 60, 60, 0.9);
+}
+
+#roiBox {
+    position: absolute;
+    border: 1px solid yellow;
+    background: transparent;
+    z-index: 99999;
+    pointer-events: none;
+}
+
+#panel {
+    margin-top: 12px;
+    padding: 12px 16px;
+    max-width: 768px;
+    background: #242424;
+    border-radius: 8px;
+    line-height: 1.7;
+}
+
+#status {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 6px;
+}
+
+.profit-pos {
+    color: #4ade80;
+}
+
+.profit-neg {
+    color: #f87171;
+}
+
+.debug-area {
+    margin-top: 20px;
+}
+
+#debugImg {
+    border: 1px solid red;
+    zoom: 4;
+    margin-top: 8px;
+    display: block;
+}
+
+#debugCanvas {
+    border: 3px solid red;
+    width: 600px;
+    height: 240px;
+    background: yellow;
+    display: block;
+    margin-top: 12px;
+}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-
 </head>
 
 <body>
 
-<h1>動画テスト</h1>
+<h1>トレードシミュレーション</h1>
 
-<input type="file" id="videoFile">
+<input type="file" id="videoFile" accept="video/*">
 
 <br><br>
 
 <div id="videoContainer">
+    <video id="video" controls playsinline></video>
 
-<video
-id="video"
-controls
-playsinline
-style="background:black;">
-</video>
+    <div id="roiBox"></div>
 
-<div id="roiBox">
+    <div id="overlay">
+        <button onclick="buy()">買い</button>
+        <button onclick="sell()">売り</button>
+        <button onclick="exitTrade()">決済</button>
+    </div>
 </div>
 
-<div id="overlay">
-
-<button onclick="buy()">
-買い
-</button>
-
-<button onclick="sell()">
-売り
-</button>
-
-<button onclick="exitTrade()">
-決済
-</button>
-
+<div id="panel">
+    <div id="status">ポジションなし</div>
+    <div id="lastTrade">直近取引: ---</div>
+    <div id="total">累計: 0円</div>
+    <div id="grossProfit">利益累計: 0円</div>
+    <div id="grossLoss">損失累計: 0円</div>
+    <div id="winrate">勝率: 0.0%</div>
 </div>
 
+<div class="debug-area">
+    <button onclick="testOCR()">OCRテスト</button>
+    <br>
+    OCR画像
+    <img id="debugImg">
+    <canvas id="debugCanvas" width="600" height="240"></canvas>
 </div>
-
-<div id="status">
-ポジションなし
-</div>
-
-<div id="total">
-累計: 0円
-</div>
-
-<div id="grossProfit">
-利益累計: 0円
-</div>
-
-<div id="grossLoss">
-損失累計: 0円
-</div>
-
-<div id="winrate">
-勝率: 0%
-</div>
-
-<br>
-
-<button onclick="testOCR()">
-OCRテスト
-</button>
-
-<br>
-OCR画像
-<br>
-
-<img
-id="debugImg"
-style="
-border:1px solid red;
-zoom:4;
-">
-
-<canvas
-id="debugCanvas"
-width="600"
-height="240"
-style="
-border:3px solid red;
-width:600px;
-height:240px;
-background:yellow;
-display:block;
-">
-</canvas>
 
 <script>
-
+// 画面上の黄色枠（CSSピクセル座標）
 const ROI_X = 265;
 const ROI_Y = 51;
 const ROI_W = 25;
 const ROI_H = 8;
 
-const roiBox =
-document.getElementById("roiBox");
+// 2値化のしきい値（必要に応じて調整）
+const THRESHOLD = 100;
 
-roiBox.style.left =
-    ROI_X + "px";
+// 株数倍率（TrainTrade.py に合わせて100株想定）
+const SHARES = 100;
 
-roiBox.style.top =
-    ROI_Y + "px";
-
-roiBox.style.width =
-    ROI_W + "px";
-
-roiBox.style.height =
-    ROI_H + "px";
-
-const canvas =
-document.createElement("canvas");
-
-const ctx =
-canvas.getContext("2d");
+const roiBox = document.getElementById("roiBox");
+roiBox.style.left = ROI_X + "px";
+roiBox.style.top = ROI_Y + "px";
+roiBox.style.width = ROI_W + "px";
+roiBox.style.height = ROI_H + "px";
 
 let grossProfit = 0;
 let grossLoss = 0;
 let tradeCount = 0;
 let winCount = 0;
 let totalProfit = 0;
+
 let positionPrice = null;
-let positionType = null;
+let positionType = null; // "LONG" または "SHORT"
+let isBusy = false;
 
-const fileInput =
-document.getElementById("videoFile");
+const fileInput = document.getElementById("videoFile");
+const video = document.getElementById("video");
 
-const video =
-document.getElementById("video");
+fileInput.addEventListener("change", function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    video.src = URL.createObjectURL(file);
+});
 
-fileInput.addEventListener(
-"change",
-function(e){
-
-    const file=e.target.files[0];
-
-    if(!file)return;
-
-    video.src=
-    URL.createObjectURL(file);
-
-}
-);
-
-function buy(){
-
-    const text =
-        prompt("買い建値を入力");
-
-    if(text === null) return;
-
-    const price =
-        parseFloat(text);
-
-    if(isNaN(price)) return;
-
-    positionPrice = price;
-    positionType = "LONG";
-
-    document
-        .getElementById("status")
-        .innerText =
-        "買い保有中 : " +
-        price.toFixed(1);
-}
-
-function sell(){
-
-    const text =
-        prompt("売り建値を入力");
-
-    if(text === null) return;
-
-    const price =
-        parseFloat(text);
-
-    if(isNaN(price)) return;
-
-    positionPrice = price;
-    positionType = "SHORT";
-
-    document
-        .getElementById("status")
-        .innerText =
-        "売り保有中 : " +
-        price.toFixed(1);
-}
-
-function exitTrade(){
-
-    if(positionPrice === null){
-
-        alert("ポジションなし");
-        return;
-    }
-
-    const text =
-        prompt("決済値を入力");
-
-    if(text === null) return;
-
-    const exitPrice =
-        parseFloat(text);
-
-    if(isNaN(exitPrice)) return;
-
-    let profit = 0;
-
-    if(positionType === "LONG"){
-
-        profit =
-            (exitPrice - positionPrice)
-            * 100;
-
-    }else{
-
-        profit =
-            (positionPrice - exitPrice)
-            * 100;
-    }
-
-    if(profit > 0){
-
-        grossProfit += profit;
-
-    }else{
-
-        grossLoss += profit;
-    }
-
-    totalProfit += profit;
-
-    document
-    .getElementById("total")
-    .innerText =
-    "累計: " +
-    Math.round(totalProfit) +
-    "円";    
-
-    document
-        .getElementById("status")
-        .innerText =
-        positionPrice.toFixed(1)
-        + " → "
-        + exitPrice.toFixed(1)
-        + " 損益 "
-        + Math.round(profit)
-        + "円";
-
-    document
-    .getElementById("grossProfit")
-    .innerText =
-    "利益累計: " +
-    Math.round(grossProfit) +
-    "円";
-
-    document
-    .getElementById("grossLoss")
-    .innerText =
-    "損失累計: " +
-    Math.round(grossLoss) +
-    "円";
-
-    tradeCount++;
-
-    if(profit > 0){
-        winCount++;
-    }
-
-    let rate =
-        winCount /
-        tradeCount *
-        100;
-
-    document
-    .getElementById("winrate")
-    .innerText =
-    "勝率: " +
-    rate.toFixed(1) +
-    "%";
-
-    positionPrice = null;
-    positionType = null;
-}
-
-async function testOCR2() {
+// ROIを切り出して2値化Canvasを作成し、デバッグ表示も更新する共通処理
+function extractROICanvas() {
     if (!video.videoWidth || !video.videoHeight) {
-        alert("動画を読み込んでください");
-        return;
+        return null;
     }
 
     const roi = document.createElement("canvas");
     const rctx = roi.getContext("2d");
 
     roi.width = 600;
-    roi.height = 240;
-
-    // 画面上の表示サイズと動画本来の解像度の比率を計算
-    const displayW = video.clientWidth;
-    const displayH = video.clientHeight;
-    const scaleX = video.videoWidth / displayW;
-    const scaleY = video.videoHeight / displayH;
-
-    // 黄色枠（CSS座標）→ 動画元データ座標へ変換
-    const sx = ROI_X * scaleX;
-    const sy = ROI_Y * scaleY;
-    const sw = ROI_W * scaleX;
-    const sh = ROI_H * scaleY;
-
-    rctx.drawImage(
-        video,
-        sx,
-        sy,
-        sw,
-        sh,
-        0,
-        0,
-        roi.width,
-        roi.height
-    );
-
-    document
-    .getElementById("status")
-    .innerText =
-    "OCR中...";
-
-    const imgData =
-    rctx.getImageData(
-        0,
-        0,
-        roi.width,
-        roi.height
-    );
-
-    const data =
-    imgData.data;
-
-    for(let i=0;i<data.length;i+=4){
-
-        const gray =
-            (data[i]
-            + data[i+1]
-            + data[i+2]) / 3;
-
-        const value =
-            gray > 150 ? 255 : 0;
-
-        data[i] = value;
-        data[i+1] = value;
-        data[i+2] = value;
-    }
-
-    rctx.putImageData(
-        imgData,
-        0,
-        0
-    );
-
-    const debugCanvas =
-    document.getElementById(
-        "debugCanvas"
-    );
-
-    const debugCtx =
-    debugCanvas.getContext("2d");
-
-    debugCtx.drawImage(
-        roi,
-        0,
-        0
-    );
-
-    const img = roi.toDataURL();
-
-    document.getElementById(
-    "debugImg"  
-    ).src = img;
-
-    const w = window.open();
-
-    w.document.write(
-        '<img src="' + img + '" style="zoom:4;border:1px solid red;">'
-    );
-
-    const result =
-    await Tesseract.recognize(
-        roi,
-        "eng",
-        {
-            tessedit_char_whitelist:
-            "0123456789,."
-        }
-    );
-
-    alert(
-        result.data.text
-    );
-
-
-
-    document
-    .getElementById("status")
-    .innerText =
-    "OCR完了";
-}
-
-async function testOCR() {
-    if (!video.videoWidth || !video.videoHeight) {
-        alert("動画を読み込んでください");
-        return;
-    }
-
-    const roi = document.createElement("canvas");
-    const rctx = roi.getContext("2d");
-
-    // アスペクト比を崩さず拡大するとOCRが読みやすくなります
-    roi.width = 600;
-    roi.height = Math.round(600 * (ROI_H / ROI_W));
+    roi.height = Math.max(1, Math.round(600 * (ROI_H / ROI_W)));
 
     const displayW = video.clientWidth;
     const displayH = video.clientHeight;
@@ -489,24 +203,16 @@ async function testOCR() {
     const sw = ROI_W * scaleX;
     const sh = ROI_H * scaleY;
 
-    // スムージングを有効にして拡大
     rctx.imageSmoothingEnabled = true;
     rctx.imageSmoothingQuality = "high";
     rctx.drawImage(video, sx, sy, sw, sh, 0, 0, roi.width, roi.height);
 
-    document.getElementById("status").innerText = "OCR中...";
-
     const imgData = rctx.getImageData(0, 0, roi.width, roi.height);
     const data = imgData.data;
 
-    // 数字の色や明るさに合わせて調整（例: 80〜160の間で試す）
-    const THRESHOLD = 100;
-
     for (let i = 0; i < data.length; i += 4) {
-        // 赤・緑・青のうち最も強い成分を使うと、赤や緑の文字も拾いやすくなります
         const maxChannel = Math.max(data[i], data[i + 1], data[i + 2]);
         const value = maxChannel > THRESHOLD ? 255 : 0;
-
         data[i] = value;
         data[i + 1] = value;
         data[i + 2] = value;
@@ -514,13 +220,24 @@ async function testOCR() {
 
     rctx.putImageData(imgData, 0, 0);
 
+    // デバッグ表示を更新
     const debugCanvas = document.getElementById("debugCanvas");
     const debugCtx = debugCanvas.getContext("2d");
     debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
     debugCtx.drawImage(roi, 0, 0, debugCanvas.width, debugCanvas.height);
 
-    const img = roi.toDataURL();
-    document.getElementById("debugImg").src = img;
+    document.getElementById("debugImg").src = roi.toDataURL();
+
+    return roi;
+}
+
+// OCRで現在値を取得して数値（number）で返す（失敗時は null）
+async function readCurrentPrice() {
+    const roi = extractROICanvas();
+    if (!roi) {
+        alert("動画を読み込んでください");
+        return null;
+    }
 
     const result = await Tesseract.recognize(
         roi,
@@ -531,15 +248,169 @@ async function testOCR() {
         }
     );
 
-    const cleaned = result.data.text.trim();
-    alert("認識結果: " + cleaned);
+    const rawText = (result.data.text || "").trim();
 
-    document.getElementById("status").innerText = "OCR完了: " + cleaned;
+    // 数字・カンマ・小数点以外を除去
+    let cleaned = rawText.replace(/[^0-9,.]/g, "");
+
+    // カンマ区切り数値（例: 8,130 または 2,639.0）や通常の数値にマッチ
+    const match = cleaned.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?/);
+    if (!match) {
+        console.warn("OCR数値抽出失敗:", rawText);
+        return null;
+    }
+
+    const price = parseFloat(match[0].replace(/,/g, ""));
+    if (isNaN(price)) {
+        return null;
+    }
+
+    return price;
 }
 
+function updateSummaryUI() {
+    const totalEl = document.getElementById("total");
+    const grossProfitEl = document.getElementById("grossProfit");
+    const grossLossEl = document.getElementById("grossLoss");
+    const winrateEl = document.getElementById("winrate");
 
+    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`;
+    totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
+
+    grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
+    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
+
+    const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
+    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
+}
+
+// 買いエントリー
+async function buy() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "買い価格を読み取り中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            statusEl.innerText = prevStatus;
+            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        positionPrice = price;
+        positionType = "LONG";
+        statusEl.innerText = `買い保有中 : ${price.toFixed(1)}`;
+    } finally {
+        isBusy = false;
+    }
+}
+
+// 空売りエントリー
+async function sell() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "売り価格を読み取り中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            statusEl.innerText = prevStatus;
+            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        positionPrice = price;
+        positionType = "SHORT";
+        statusEl.innerText = `売り保有中 : ${price.toFixed(1)}`;
+    } finally {
+        isBusy = false;
+    }
+}
+
+// 決済（買い保有なら返済売り、空売り保有なら買い戻し）
+async function exitTrade() {
+    if (isBusy) return;
+
+    if (positionPrice === null || positionType === null) {
+        alert("ポジションなし");
+        return;
+    }
+
+    isBusy = true;
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "決済価格を読み取り中...";
+
+    try {
+        const exitPrice = await readCurrentPrice();
+        if (exitPrice === null) {
+            statusEl.innerText = prevStatus;
+            alert("決済価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        const diff = positionType === "LONG"
+            ? (exitPrice - positionPrice)
+            : (positionPrice - exitPrice);
+
+        const profit = diff * SHARES;
+
+        if (profit > 0) {
+            grossProfit += profit;
+            winCount++;
+        } else {
+            grossLoss += profit;
+        }
+
+        totalProfit += profit;
+        tradeCount++;
+
+        const sideLabel = positionType === "LONG" ? "買い" : "空売り";
+        const profitRounded = Math.round(profit);
+
+        document.getElementById("lastTrade").innerText =
+            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)} (損益 ${profitRounded.toLocaleString()}円)`;
+
+        statusEl.innerText = "ポジションなし";
+        updateSummaryUI();
+
+        positionPrice = null;
+        positionType = null;
+    } finally {
+        isBusy = false;
+    }
+}
+
+// OCR単体テスト用
+async function testOCR() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "OCRテスト中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            alert("認識失敗");
+            statusEl.innerText = "OCR完了: 失敗";
+        } else {
+            alert("認識結果: " + price);
+            statusEl.innerText = "OCR完了: " + price;
+        }
+    } finally {
+        isBusy = false;
+    }
+}
 </script>
-
 
 </body>
 </html>
