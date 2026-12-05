@@ -16,6 +16,7 @@ body {
 #videoContainer {
     width: 100%;
     max-width: 800px;
+    height: 360px;
     overflow: hidden;
     position: relative;
     background: black;
@@ -141,11 +142,10 @@ const ROI_Y = 51;
 const ROI_W = 25;
 const ROI_H = 8;
 
-// 動画の表示倍率（iPhone向け2倍程度）
-const ZOOM = 8;
+// 動画の表示倍率（4倍程度）
+const ZOOM = 4;
 
 // 黄色枠より左側を除外するために動画を左へずらす量（拡大後のCSSピクセル基準）
-// 削りすぎなら小さく（例: 350〜450）、まだ左が残るなら大きくしてください
 const SHIFT_LEFT = 120;
 
 // 2値化のしきい値（必要に応じて調整）
@@ -160,16 +160,19 @@ const roiBox = document.getElementById("roiBox");
 
 // 拡大率と左ずらし量を反映し、黄色枠の表示位置を合わせる
 function applyCropLayout() {
-    video.style.zoom = ZOOM;
-    video.style.marginLeft = (-SHIFT_LEFT) + "px";
+    const baseOffsetX = SHIFT_LEFT / ZOOM;
 
-    roiBox.style.left = Math.max(0, (ROI_X * ZOOM) - SHIFT_LEFT) + "px";
+    video.style.transformOrigin = "top left";
+    video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
+
+    roiBox.style.left = ((ROI_X - baseOffsetX) * ZOOM) + "px";
     roiBox.style.top = (ROI_Y * ZOOM) + "px";
     roiBox.style.width = (ROI_W * ZOOM) + "px";
     roiBox.style.height = (ROI_H * ZOOM) + "px";
 }
 
 applyCropLayout();
+video.addEventListener("loadedmetadata", applyCropLayout);
 window.addEventListener("resize", applyCropLayout);
 
 let grossProfit = 0;
@@ -205,7 +208,7 @@ function extractROICanvas() {
     const scaleX = video.videoWidth / displayW;
     const scaleY = video.videoHeight / displayH;
 
-    // zoom や margin-left を変えても、動画元座標の ROI_X/Y/W/H は変わらない
+    // transform で拡大・移動しても、動画元座標の ROI_X/Y/W/H は変わらない
     const sx = ROI_X * scaleX;
     const sy = ROI_Y * scaleY;
     const sw = ROI_W * scaleX;
