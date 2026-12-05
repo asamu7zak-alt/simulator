@@ -86,13 +86,6 @@ body {
     margin-top: 20px;
 }
 
-#debugImg {
-    border: 1px solid red;
-    zoom: 4;
-    margin-top: 8px;
-    display: block;
-}
-
 #debugCanvas {
     border: 3px solid red;
     width: 600px;
@@ -139,7 +132,6 @@ body {
     <button onclick="testOCR()">OCRテスト</button>
     <br>
     OCR画像
-    <img id="debugImg">
     <canvas id="debugCanvas" width="600" height="240"></canvas>
 </div>
 
@@ -220,13 +212,11 @@ function extractROICanvas() {
 
     rctx.putImageData(imgData, 0, 0);
 
-    // デバッグ表示を更新
+    // デバッグ表示を更新（#debugCanvas のみ）
     const debugCanvas = document.getElementById("debugCanvas");
     const debugCtx = debugCanvas.getContext("2d");
     debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
     debugCtx.drawImage(roi, 0, 0, debugCanvas.width, debugCanvas.height);
-
-    document.getElementById("debugImg").src = roi.toDataURL();
 
     return roi;
 }
@@ -394,7 +384,6 @@ async function testOCR() {
     isBusy = true;
 
     const statusEl = document.getElementById("status");
-    const prevStatus = statusEl.innerText;
     statusEl.innerText = "OCRテスト中...";
 
     try {
