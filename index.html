@@ -95,7 +95,7 @@ h1 {
     left: 10px;
     z-index: 999;
     display: flex;
-    align-items: stretch; /* #panel と #playbackButtons の上端・下端を揃える */
+    align-items: flex-start; /* #panel の上端に合わせて #playbackButtons を開始 */
     gap: 10px;
 }
 
@@ -111,14 +111,13 @@ h1 {
 #playbackButtons {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 6px;
 }
 
 #playbackButtons button {
-    flex: 1;
     min-width: 72px;
-    min-height: 42px;
+    height: 42px;
     padding: 0 12px;
     font-size: 16px;
     font-weight: bold;
