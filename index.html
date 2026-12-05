@@ -41,6 +41,23 @@
     color:white;
 }
 
+#roiBox{
+
+    position:absolute;
+
+    left:500px;
+    top:100px;
+
+    width:80px;
+    height:30px;
+
+    border:3px solid red;
+
+    z-index:998;
+
+    pointer-events:none;
+}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -63,6 +80,8 @@ controls
 playsinline
 style="background:black;">
 </video>
+
+<div id="roiBox"></div>
 
 <div id="overlay">
 
@@ -287,16 +306,28 @@ function exitTrade(){
 
 async function testOCR(){
 
-    canvas.width =
-        video.videoWidth;
+    const roi =
+    document.createElement("canvas");
 
-    canvas.height =
-        video.videoHeight;
+    const rctx =
+    roi.getContext("2d");
 
-    ctx.drawImage(
+    roi.width = 300;
+    roi.height = 120;
+
+    rctx.drawImage(
+
         video,
+
+        855,
+        165,
+        65,
+        20,
+
         0,
-        0
+        0,
+        300,
+        120
     );
 
     document
@@ -306,12 +337,8 @@ async function testOCR(){
 
     const result =
     await Tesseract.recognize(
-        canvas,
+        roi,
         "eng"
-    );
-
-    console.log(
-        result.data.text
     );
 
     alert(
@@ -323,7 +350,6 @@ async function testOCR(){
     .innerText =
     "OCR完了";
 }
-
 
 
 </script>
