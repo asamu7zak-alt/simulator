@@ -40,8 +40,9 @@ body {
 }
 
 #overlay button {
-    width: 60px;
+    min-width: 60px;
     height: 40px;
+    padding: 0 8px;
     font-size: 16px;
     font-weight: bold;
     margin-right: 5px;
@@ -121,6 +122,8 @@ body {
         <button onclick="buy()">買い</button>
         <button onclick="sell()">売り</button>
         <button onclick="exitTrade()">決済</button>
+        <button onclick="seekVideo(-10)">-10秒</button>
+        <button onclick="seekVideo(10)">+10秒</button>
     </div>
 
     <div id="videoStage">
@@ -178,6 +181,21 @@ const video = document.getElementById("video");
 const videoContainer = document.getElementById("videoContainer");
 const videoStage = document.getElementById("videoStage");
 const roiBox = document.getElementById("roiBox");
+
+// 動画を指定秒数だけ前後へ移動する
+function seekVideo(deltaSec) {
+    if (!video.src) {
+        alert("動画を読み込んでください");
+        return;
+    }
+
+    const targetTime = video.currentTime + deltaSec;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+        video.currentTime = Math.min(video.duration, Math.max(0, targetTime));
+    } else {
+        video.currentTime = Math.max(0, targetTime);
+    }
+}
 
 // 動画と表示エリアの両方を4倍にし、ROI枠の表示状態・位置を合わせる
 function applyCropLayout() {
