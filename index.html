@@ -42,22 +42,21 @@
 }
 
 #roiBox{
-
     position:absolute;
 
     left:0;
-
     top:0;
 
     width:400px;
-
     height:200px;
 
     border:10px solid red;
 
-    background:rgba(255,0,0,0.5);
+    background:rgba(255,0,0,0.3);
 
-    z-index:99999;
+    z-index:999999;
+
+    display:block !important;
 }
 </style>
 
@@ -82,7 +81,9 @@ playsinline
 style="background:black;">
 </video>
 
-<div id="roiBox"></div>
+<div id="roiBox">
+ROI
+</div>
 
 <div id="overlay">
 
@@ -355,6 +356,19 @@ async function testOCR(){
 
 </script>
 
+<div
+style="
+position:fixed;
+left:50px;
+top:200px;
+width:400px;
+height:200px;
+border:10px solid red;
+background:rgba(255,0,0,0.3);
+z-index:999999;
+">
+ROI
+</div>
 
 </body>
 </html>
