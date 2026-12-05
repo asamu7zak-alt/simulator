@@ -136,11 +136,14 @@ body {
 </div>
 
 <script>
-// 画面上の黄色枠（CSSピクセル座標）
+// 動画元レイアウト上の黄色枠座標（CSSピクセル基準）
 const ROI_X = 265;
 const ROI_Y = 51;
 const ROI_W = 25;
 const ROI_H = 8;
+
+// 黄色枠より左側を除外するために動画を左へずらす量（CSSピクセル）
+const SHIFT_LEFT = 260;
 
 // 2値化のしきい値（必要に応じて調整）
 const THRESHOLD = 100;
@@ -148,11 +151,21 @@ const THRESHOLD = 100;
 // 株数倍率（TrainTrade.py に合わせて100株想定）
 const SHARES = 100;
 
+const fileInput = document.getElementById("videoFile");
+const video = document.getElementById("video");
 const roiBox = document.getElementById("roiBox");
-roiBox.style.left = ROI_X + "px";
-roiBox.style.top = ROI_Y + "px";
-roiBox.style.width = ROI_W + "px";
-roiBox.style.height = ROI_H + "px";
+
+// 動画を左へずらして黄色枠の左側を除外し、黄色枠の表示位置を合わせる
+function applyCropLayout() {
+    video.style.marginLeft = (-SHIFT_LEFT) + "px";
+    roiBox.style.left = Math.max(0, ROI_X - SHIFT_LEFT) + "px";
+    roiBox.style.top = ROI_Y + "px";
+    roiBox.style.width = ROI_W + "px";
+    roiBox.style.height = ROI_H + "px";
+}
+
+applyCropLayout();
+window.addEventListener("resize", applyCropLayout);
 
 let grossProfit = 0;
 let grossLoss = 0;
@@ -163,9 +176,6 @@ let totalProfit = 0;
 let positionPrice = null;
 let positionType = null; // "LONG" または "SHORT"
 let isBusy = false;
-
-const fileInput = document.getElementById("videoFile");
-const video = document.getElementById("video");
 
 fileInput.addEventListener("change", function (e) {
     const file = e.target.files[0];
@@ -190,6 +200,7 @@ function extractROICanvas() {
     const scaleX = video.videoWidth / displayW;
     const scaleY = video.videoHeight / displayH;
 
+    // margin-left でずらしても、動画元座標の ROI_X は変わらない
     const sx = ROI_X * scaleX;
     const sy = ROI_Y * scaleY;
     const sw = ROI_W * scaleX;
@@ -239,11 +250,8 @@ async function readCurrentPrice() {
     );
 
     const rawText = (result.data.text || "").trim();
-
-    // 数字・カンマ・小数点以外を除去
     let cleaned = rawText.replace(/[^0-9,.]/g, "");
 
-    // カンマ区切り数値（例: 8,130 または 2,639.0）や通常の数値にマッチ
     const match = cleaned.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?/);
     if (!match) {
         console.warn("OCR数値抽出失敗:", rawText);
