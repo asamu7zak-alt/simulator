@@ -150,10 +150,10 @@ display:block;
 
 <script>
 
-const ROI_X = 261;
-const ROI_Y = 50;
-const ROI_W = 64;
-const ROI_H = 16;
+const ROI_X = 258;
+const ROI_Y = 48;
+const ROI_W = 72;
+const ROI_H = 20;
 
 const roiBox =
 document.getElementById("roiBox");
@@ -345,7 +345,7 @@ function exitTrade(){
     positionType = null;
 }
 
-async function testOCR() {
+async function testOCR2() {
     if (!video.videoWidth || !video.videoHeight) {
         alert("動画を読み込んでください");
         return;
@@ -464,6 +464,77 @@ async function testOCR() {
     .getElementById("status")
     .innerText =
     "OCR完了";
+}
+
+async function testOCR() {
+    if (!video.videoWidth || !video.videoHeight) {
+        alert("動画を読み込んでください");
+        return;
+    }
+
+    const roi = document.createElement("canvas");
+    const rctx = roi.getContext("2d");
+
+    // アスペクト比を崩さず拡大するとOCRが読みやすくなります
+    roi.width = 600;
+    roi.height = Math.round(600 * (ROI_H / ROI_W));
+
+    const displayW = video.clientWidth;
+    const displayH = video.clientHeight;
+    const scaleX = video.videoWidth / displayW;
+    const scaleY = video.videoHeight / displayH;
+
+    const sx = ROI_X * scaleX;
+    const sy = ROI_Y * scaleY;
+    const sw = ROI_W * scaleX;
+    const sh = ROI_H * scaleY;
+
+    // スムージングを有効にして拡大
+    rctx.imageSmoothingEnabled = true;
+    rctx.imageSmoothingQuality = "high";
+    rctx.drawImage(video, sx, sy, sw, sh, 0, 0, roi.width, roi.height);
+
+    document.getElementById("status").innerText = "OCR中...";
+
+    const imgData = rctx.getImageData(0, 0, roi.width, roi.height);
+    const data = imgData.data;
+
+    // 数字の色や明るさに合わせて調整（例: 80〜160の間で試す）
+    const THRESHOLD = 100;
+
+    for (let i = 0; i < data.length; i += 4) {
+        // 赤・緑・青のうち最も強い成分を使うと、赤や緑の文字も拾いやすくなります
+        const maxChannel = Math.max(data[i], data[i + 1], data[i + 2]);
+        const value = maxChannel > THRESHOLD ? 255 : 0;
+
+        data[i] = value;
+        data[i + 1] = value;
+        data[i + 2] = value;
+    }
+
+    rctx.putImageData(imgData, 0, 0);
+
+    const debugCanvas = document.getElementById("debugCanvas");
+    const debugCtx = debugCanvas.getContext("2d");
+    debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
+    debugCtx.drawImage(roi, 0, 0, debugCanvas.width, debugCanvas.height);
+
+    const img = roi.toDataURL();
+    document.getElementById("debugImg").src = img;
+
+    const result = await Tesseract.recognize(
+        roi,
+        "eng",
+        {
+            tessedit_char_whitelist: "0123456789,.",
+            tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
+        }
+    );
+
+    const cleaned = result.data.text.trim();
+    alert("認識結果: " + cleaned);
+
+    document.getElementById("status").innerText = "OCR完了: " + cleaned;
 }
 
 
