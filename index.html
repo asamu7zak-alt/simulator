@@ -153,7 +153,7 @@ display:block;
 const ROI_X = 258;
 const ROI_Y = 48;
 const ROI_W = 72;
-const ROI_H = 15;
+const ROI_H = 20;
 
 const roiBox =
 document.getElementById("roiBox");
@@ -500,7 +500,7 @@ async function testOCR() {
     const data = imgData.data;
 
     // 数字の色や明るさに合わせて調整（例: 80〜160の間で試す）
-    const THRESHOLD = 50;
+    const THRESHOLD = 10;
 
     for (let i = 0; i < data.length; i += 4) {
         // 赤・緑・青のうち最も強い成分を使うと、赤や緑の文字も拾いやすくなります
