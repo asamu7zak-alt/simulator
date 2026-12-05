@@ -124,6 +124,17 @@ style="background:black;">
 OCRテスト
 </button>
 
+<br>
+OCR画像
+<br>
+
+<img
+id="debugImg"
+style="
+border:1px solid red;
+zoom:4;
+">
+
 <script>
 
 const ROI_X = 261;
@@ -332,13 +343,6 @@ async function testOCR(){
     roi.width = 600;
     roi.height = 240;
 
-    const img = roi.toDataURL();
-
-    const w = window.open();
-    w.document.write(
-        '<img src="' + img + '">'
-    );
-
     rctx.drawImage(
 
         video,
@@ -389,6 +393,18 @@ async function testOCR(){
         imgData,
         0,
         0
+    );
+
+    const img = roi.toDataURL();
+
+    document.getElementById(
+    "debugImg"  
+    ).src = img;
+
+    const w = window.open();
+
+    w.document.write(
+        '<img src="' + img + '" style="zoom:4;border:1px solid red;">'
     );
 
     const result =
