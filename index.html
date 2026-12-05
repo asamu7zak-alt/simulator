@@ -1,638 +1,701 @@
-<!DOCTYPE html>
-<html lang="ja">
-
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>トレードシミュレーションツール</title>
-
-<style>
-body {
-    font-family: sans-serif;
-    margin: 12px;
-    background: #181818;
-    color: #f0f0f0;
-}
-
-h1 {
-    font-size: 24px;
-    margin: 0 0 12px 0;
-}
-
-#videoFile {
-    font-size: 28px;
-    max-width: 100%;
-}
-
-#videoFile::file-selector-button {
-    padding: 14px 24px;
-    margin-right: 12px;
-    font-size: 24px;
-    font-weight: bold;
-    border: none;
-    border-radius: 8px;
-    background: #333;
-    color: #fff;
-    cursor: pointer;
-}
-
-.lot-area {
-    margin: 12px 0 16px 0;
-    padding: 10px 12px;
-    background: #242424;
-    border: 1px solid #444;
-    border-radius: 8px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    font-size: 16px;
-}
-
-.lot-area label {
-    font-weight: bold;
-}
-
-#sharesInput {
-    width: 110px;
-    height: 40px;
-    padding: 0 8px;
-    font-size: 18px;
-    font-weight: bold;
-    border: 1px solid #666;
-    border-radius: 6px;
-    background: #141414;
-    color: #fff;
-}
-
-.lot-area button {
-    height: 40px;
-    padding: 0 12px;
-    font-size: 15px;
-    font-weight: bold;
-    border: none;
-    border-radius: 6px;
-    background: #3a3a3a;
-    color: #fff;
-    cursor: pointer;
-}
-
-.lot-area button:hover {
-    background: #525252;
-}
-
-#videoContainer {
-    overflow: auto;
-    position: relative;
-    background: black;
-    border: 1px solid #444;
-}
-
-#videoStage {
-    position: relative;
-    display: inline-block;
-}
-
-#video {
-    display: block;
-}
-
-#overlay {
-    position: absolute;
-    bottom: 240px; /* #bottomControls のすぐ上に配置 */
-    left: 10px;
-    z-index: 999;
-    width: fit-content;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 6px;
-}
-
-#overlay button {
-    min-width: 64px;
-    height: 42px;
-    padding: 0 10px;
-    font-size: 16px;
-    font-weight: bold;
-    border: none;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.82);
-    color: white;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-#overlay button:hover {
-    background: rgba(60, 60, 60, 0.92);
-}
-
-#roiBox {
-    position: absolute;
-    border: 1px solid yellow;
-    background: transparent;
-    z-index: 99999;
-    pointer-events: none;
-}
-
-#bottomControls {
-    position: absolute;
-    bottom: 58px; /* 動画の再生バーと重なりにくくする高さ */
-    left: 10px;
-    z-index: 999;
-    display: flex;
-    align-items: flex-start; /* #panel の上端に合わせて #playbackButtons を開始 */
-    gap: 10px;
-}
-
-#panel {
-    padding: 8px 12px;
-    background: rgba(20, 20, 20, 0.82);
-    border-radius: 8px;
-    font-size: 13px;
-    line-height: 1.38;
-    pointer-events: none;
-}
-
-#playbackButtons {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 6px;
-}
-
-#playbackButtons button {
-    min-width: 64px;
-    height: 42px;
-    padding: 0 10px;
-    font-size: 16px;
-    font-weight: bold;
-    border: none;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.82);
-    color: white;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-#playbackButtons button:hover {
-    background: rgba(60, 60, 60, 0.92);
-}
-
-#status {
-    font-size: 15px;
-    font-weight: bold;
-    margin-bottom: 3px;
-}
-
-.profit-pos {
-    color: #4ade80;
-}
-
-.profit-neg {
-    color: #f87171;
-}
-
-.debug-area {
-    margin-top: 20px;
-}
-
-#debugCanvas {
-    border: 3px solid red;
-    width: 600px;
-    height: 240px;
-    background: yellow;
-    display: block;
-    margin-top: 12px;
-}
-</style>
-
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-</head>
-
-<body>
-
-<h1>トレードシミュレーション</h1>
-
-<input type="file" id="videoFile" accept="video/*">
-
-<div class="lot-area">
-    <label for="sharesInput">ロット株数:</label>
-    <input type="number" id="sharesInput" value="100" min="1" step="100" onchange="applySharesInput()">
-    <span>株</span>
-    <button type="button" onclick="setQuickShares(100)">100株</button>
-    <button type="button" onclick="setQuickShares(200)">200株</button>
-    <button type="button" onclick="setQuickShares(500)">500株</button>
-    <button type="button" onclick="setQuickShares(1000)">1000株</button>
-</div>
-
-<div id="videoContainer">
-    <div id="overlay">
-        <button onclick="buy()">買い</button>
-        <button onclick="sell()">売り</button>
-        <button onclick="exitTrade()">決済</button>
-        <button onclick="seekVideo(-10)">-10秒</button>
-        <button onclick="seekVideo(10)">+10秒</button>
-    </div>
-
-    <div id="videoStage">
-        <video id="video" controls playsinline></video>
-        <div id="roiBox"></div>
-    </div>
-
-    <div id="bottomControls">
-        <div id="panel">
-            <div id="status">ポジションなし</div>
-            <div id="lastProfit">今回損益: ---</div>
-            <div id="lastTrade">直近取引: ---</div>
-            <div id="total">累計: 0円</div>
-            <div id="grossProfit">利益累計: 0円</div>
-            <div id="grossLoss">損失累計: 0円</div>
-            <div id="winrate">勝率: 0.0%</div>
-        </div>
-
-        <div id="playbackButtons">
-            <button onclick="playVideo()">再生</button>
-            <button onclick="pauseVideo()">停止</button>
-        </div>
-    </div>
-</div>
-
-<div class="debug-area">
-    <button onclick="testOCR()">OCRテスト</button>
-    <button onclick="toggleRoiBox()">ROI 表示/非表示</button>
-    <br>
-    OCR画像
-    <canvas id="debugCanvas" width="600" height="240"></canvas>
-</div>
-
-<script>
-// 当初のROI座標（基準サイズ時のCSSピクセル基準）
-const ROI_X = 120;
-const ROI_Y = 20;
-const ROI_W = 20;
-const ROI_H = 3;
-
-// 表示倍率・表示エリア倍率（4倍）
-const ZOOM = 4;
-
-// 基準となる動画表示幅・高さ（1倍時）
-const BASE_VIDEO_W = 360;
-const BASE_VIDEO_H = 200;
-
-// 黄色枠より左側を除外するために動画を左へずらす量（4倍表示後のピクセル）
-const SHIFT_LEFT = 450;
-
-// ROI枠の初期表示状態（false: 非表示 / true: 表示）
-let showRoiBox = false;
-
-// 2値化のしきい値（必要に応じて調整）
-const THRESHOLD = 100;
-
-// 株数倍率（初期値100株、UIから変更可能）
-let shares = 100;
-
-const fileInput = document.getElementById("videoFile");
-const video = document.getElementById("video");
-const videoContainer = document.getElementById("videoContainer");
-const videoStage = document.getElementById("videoStage");
-const roiBox = document.getElementById("roiBox");
-const sharesInput = document.getElementById("sharesInput");
-
-// 入力欄の株数を反映する
-function applySharesInput() {
-    const val = parseInt(sharesInput.value, 10);
-    if (!Number.isFinite(val) || val <= 0) {
-        sharesInput.value = shares;
-        return;
-    }
-    shares = val;
-}
-
-// クイックボタンから株数を設定する
-function setQuickShares(newShares) {
-    shares = newShares;
-    sharesInput.value = newShares;
-}
-
-// 動画を指定秒数だけ前後へ移動する
-function seekVideo(deltaSec) {
-    if (!video.src) {
-        alert("動画を読み込んでください");
-        return;
-    }
-
-    const targetTime = video.currentTime + deltaSec;
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-        video.currentTime = Math.min(video.duration, Math.max(0, targetTime));
-    } else {
-        video.currentTime = Math.max(0, targetTime);
-    }
-}
-
-// 動画を再生する
-function playVideo() {
-    if (!video.src) {
-        alert("動画を読み込んでください");
-        return;
-    }
-    video.play();
-}
-
-// 動画を停止（一時停止）する
-function pauseVideo() {
-    if (!video.src) {
-        alert("動画を読み込んでください");
-        return;
-    }
-    video.pause();
-}
-
-// 動画と表示エリアの両方を4倍にし、ROI枠の表示状態・位置を合わせる
-function applyCropLayout() {
-    const scaledW = BASE_VIDEO_W * ZOOM;
-    const scaledH = BASE_VIDEO_H * ZOOM;
-    const baseOffsetX = SHIFT_LEFT / ZOOM;
-
-    videoContainer.style.width = scaledW + "px";
-    videoContainer.style.height = scaledH + "px";
-
-    videoStage.style.width = scaledW + "px";
-    videoStage.style.height = scaledH + "px";
-
-    video.style.width = BASE_VIDEO_W + "px";
-    video.style.height = BASE_VIDEO_H + "px";
-    video.style.transformOrigin = "top left";
-    video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
-
-    if (showRoiBox) {
-        roiBox.style.display = "block";
-        roiBox.style.left = ((ROI_X - baseOffsetX) * ZOOM) + "px";
-        roiBox.style.top = (ROI_Y * ZOOM) + "px";
-        roiBox.style.width = (ROI_W * ZOOM) + "px";
-        roiBox.style.height = (ROI_H * ZOOM) + "px";
-    } else {
-        roiBox.style.display = "none";
-    }
-}
-
-// デバッグ欄のボタンからROI枠の表示／非表示を切り替える
-function toggleRoiBox() {
-    if (showRoiBox) {
-        showRoiBox = false;
-    } else {
-        showRoiBox = true;
-    }
-    applyCropLayout();
-}
-
-applyCropLayout();
-video.addEventListener("loadedmetadata", applyCropLayout);
-window.addEventListener("resize", applyCropLayout);
-
-let grossProfit = 0;
-let grossLoss = 0;
-let tradeCount = 0;
-let winCount = 0;
-let totalProfit = 0;
-
-let positionPrice = null;
-let positionType = null; // "LONG" または "SHORT"
-let isBusy = false;
-
-fileInput.addEventListener("change", function (e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    video.src = URL.createObjectURL(file);
-});
-
-// ROIを切り出して2値化Canvasを作成し、デバッグ表示も更新する共通処理
-function extractROICanvas() {
-    if (!video.videoWidth || !video.videoHeight) {
-        return null;
-    }
-
-    const roi = document.createElement("canvas");
-    const rctx = roi.getContext("2d");
-
-    roi.width = 600;
-    roi.height = Math.max(1, Math.round(600 * (ROI_H / ROI_W)));
-
-    const displayW = video.clientWidth || BASE_VIDEO_W;
-    const displayH = video.clientHeight || BASE_VIDEO_H;
-    const scaleX = video.videoWidth / displayW;
-    const scaleY = video.videoHeight / displayH;
-
-    const sx = ROI_X * scaleX;
-    const sy = ROI_Y * scaleY;
-    const sw = ROI_W * scaleX;
-    const sh = ROI_H * scaleY;
-
-    rctx.imageSmoothingEnabled = true;
-    rctx.imageSmoothingQuality = "high";
-    rctx.drawImage(video, sx, sy, sw, sh, 0, 0, roi.width, roi.height);
-
-    const imgData = rctx.getImageData(0, 0, roi.width, roi.height);
-    const data = imgData.data;
-
-    for (let i = 0; i < data.length; i += 4) {
-        const maxChannel = Math.max(data[i], data[i + 1], data[i + 2]);
-        const value = maxChannel > THRESHOLD ? 255 : 0;
-        data[i] = value;
-        data[i + 1] = value;
-        data[i + 2] = value;
-    }
-
-    rctx.putImageData(imgData, 0, 0);
-
-    // デバッグ表示を更新（#debugCanvas のみ）
-    const debugCanvas = document.getElementById("debugCanvas");
-    const debugCtx = debugCanvas.getContext("2d");
-    debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
-    debugCtx.drawImage(roi, 0, 0, debugCanvas.width, debugCanvas.height);
-
-    return roi;
-}
-
-// OCRで現在値を取得して数値（number）で返す（失敗時は null）
-async function readCurrentPrice() {
-    const roi = extractROICanvas();
-    if (!roi) {
-        alert("動画を読み込んでください");
-        return null;
-    }
-
-    const result = await Tesseract.recognize(
+import cv2, re
+import pytesseract
+from tkinter import Tk, simpledialog
+from tkinter.filedialog import askopenfilename
+from PIL import Image
+from PIL import ImageDraw
+from PIL import ImageFont
+import numpy as np
+
+import os
+from datetime import datetime
+
+font = ImageFont.truetype(
+    "C:/Windows/Fonts/meiryo.ttc",
+    35
+)
+lot_font = ImageFont.truetype(
+    "C:/Windows/Fonts/meiryo.ttc",
+    26
+)
+status_font = ImageFont.truetype(
+    "C:/Windows/Fonts/meiryo.ttc",
+    31
+)
+pytesseract.pytesseract.tesseract_cmd = (
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+)
+
+#VIDEO_FILE = "2026_11_17_8_59_48.mp4"
+
+print("1：買い、2:空売り、3：決済、F:10秒進む、r：10秒戻る、P：停止、L:ロット入力、Esc:終了")
+
+# 歩み値最上段の価格付近
+# あとで実際の動画に合わせて調整
+ROI_X = 855
+ROI_Y = 165
+ROI_W = 65
+ROI_H = 20
+
+#ROIの場所を確認用
+isShowROI = False
+
+SCALE = 0.8
+
+# ロット株数（初期値100株、100/200/500/1000選択および自由入力に対応）
+LOT_CHOICES = [100, 200, 500, 1000]
+lot_shares = 100
+
+# Tkのメイン画面を表示しない
+root = Tk()
+root.withdraw()
+
+def set_lot_shares(new_shares):
+    global lot_shares
+    if new_shares > 0:
+        lot_shares = int(new_shares)
+        print(f"ロット株数変更: {lot_shares}株")
+
+def prompt_lot_shares_dialog():
+    global lot_shares
+    val = simpledialog.askinteger(
+        "ロット株数設定",
+        f"株数を入力してください（現在: {lot_shares}株）",
+        initialvalue=lot_shares,
+        minvalue=1,
+        maxvalue=1000000
+    )
+    if val is not None and val > 0:
+        set_lot_shares(val)
+    else:
+        print("ロット変更をキャンセルしました")
+
+VIDEO_FILE = askopenfilename(
+    title="動画ファイルを選択してください",
+    filetypes=[
+        ("MP4 files", "*.mp4"),
+        ("All files", "*.*")
+    ]
+)
+
+if not VIDEO_FILE:
+    print("動画が選択されませんでした")
+    quit()
+
+print("選択ファイル:", VIDEO_FILE)
+
+cap = cv2.VideoCapture(VIDEO_FILE)
+
+os.makedirs("ocr_fail", exist_ok=True)
+
+paused = False
+current_frame = None
+
+position_price = None
+position_type = None
+exit_price = None
+last_profit = 0
+last_entry_price = None
+last_exit_price = None
+
+total_profit = 0.0
+gross_profit = 0.0   # 利益累計
+gross_loss = 0.0     # 損失累計
+trade_count = 0
+win_count = 0
+
+last_message = ""
+
+dragging = False
+drag_offset_x = 0
+drag_offset_y = 0
+
+# 買い・売り・決済ボタンとその下のロットボタンを少し下にシフト
+BUY_BTN  = (2330, 610, 2530, 665)
+SELL_BTN = (2330, 675, 2530, 730)
+EXIT_BTN = (2330, 740, 2530, 795)
+
+# 100 / 200 / 500 / 1000 を横一列に配置
+LOT_100_BTN    = (2230, 805, 2300, 855)
+LOT_200_BTN    = (2306, 805, 2376, 855)
+LOT_500_BTN    = (2382, 805, 2452, 855)
+LOT_1000_BTN   = (2458, 805, 2530, 855)
+LOT_CUSTOM_BTN = (2330, 865, 2530, 915)
+
+button_action = None
+
+def mouse_callback(event, x, y, flags, param):
+    global dragging
+    global drag_offset_x
+    global drag_offset_y
+    global ROI_X
+    global ROI_Y
+    global button_action
+
+    # 左ボタン押下
+    if event == cv2.EVENT_LBUTTONDOWN:
+
+        real_x = int(x / SCALE)
+        real_y = int(y / SCALE)
+
+        if BUY_BTN[0] <= real_x <= BUY_BTN[2] and \
+        BUY_BTN[1] <= real_y <= BUY_BTN[3]:
+            button_action = "BUY"
+            return
+
+        if SELL_BTN[0] <= real_x <= SELL_BTN[2] and \
+        SELL_BTN[1] <= real_y <= SELL_BTN[3]:
+            button_action = "SELL"
+            return
+
+        if EXIT_BTN[0] <= real_x <= EXIT_BTN[2] and \
+        EXIT_BTN[1] <= real_y <= EXIT_BTN[3]:
+            button_action = "EXIT"
+            return
+
+        if LOT_100_BTN[0] <= real_x <= LOT_100_BTN[2] and \
+        LOT_100_BTN[1] <= real_y <= LOT_100_BTN[3]:
+            button_action = "LOT_100"
+            return
+
+        if LOT_200_BTN[0] <= real_x <= LOT_200_BTN[2] and \
+        LOT_200_BTN[1] <= real_y <= LOT_200_BTN[3]:
+            button_action = "LOT_200"
+            return
+
+        if LOT_500_BTN[0] <= real_x <= LOT_500_BTN[2] and \
+        LOT_500_BTN[1] <= real_y <= LOT_500_BTN[3]:
+            button_action = "LOT_500"
+            return
+
+        if LOT_1000_BTN[0] <= real_x <= LOT_1000_BTN[2] and \
+        LOT_1000_BTN[1] <= real_y <= LOT_1000_BTN[3]:
+            button_action = "LOT_1000"
+            return
+
+        if LOT_CUSTOM_BTN[0] <= real_x <= LOT_CUSTOM_BTN[2] and \
+        LOT_CUSTOM_BTN[1] <= real_y <= LOT_CUSTOM_BTN[3]:
+            button_action = "LOT_CUSTOM"
+            return
+
+    # ドラッグ中
+    elif event == cv2.EVENT_MOUSEMOVE:
+
+        if dragging:
+
+            real_x = int(x / SCALE)
+            real_y = int(y / SCALE)
+
+            ROI_X = real_x - drag_offset_x
+            ROI_Y = real_y - drag_offset_y
+
+    # ボタン離した
+    elif event == cv2.EVENT_LBUTTONUP:
+
+        dragging = False
+
+cv2.namedWindow(
+    "Replay",
+    cv2.WINDOW_NORMAL
+)
+
+def _draw_btn_box(img, rect, fill_color):
+    cv2.rectangle(img, (rect[0], rect[1]), (rect[2], rect[3]), fill_color, -1)
+    cv2.rectangle(img, (rect[0], rect[1]), (rect[2], rect[3]), (255, 255, 255), 1)
+
+def draw_buttons(img):
+
+    _draw_btn_box(img, BUY_BTN, (0, 0, 255))
+    _draw_btn_box(img, SELL_BTN, (128, 128, 0))
+    _draw_btn_box(img, EXIT_BTN, (255, 0, 0))
+
+    _draw_btn_box(img, LOT_100_BTN, (0, 140, 0) if lot_shares == 100 else (65, 65, 65))
+    _draw_btn_box(img, LOT_200_BTN, (0, 140, 0) if lot_shares == 200 else (65, 65, 65))
+    _draw_btn_box(img, LOT_500_BTN, (0, 140, 0) if lot_shares == 500 else (65, 65, 65))
+    _draw_btn_box(img, LOT_1000_BTN, (0, 140, 0) if lot_shares == 1000 else (65, 65, 65))
+    _draw_btn_box(img, LOT_CUSTOM_BTN, (90, 90, 90))
+
+    # OpenCV→PIL変換
+    pil_img = Image.fromarray(
+        cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    )
+
+    draw = ImageDraw.Draw(pil_img)
+
+    draw.text((BUY_BTN[0] + 55, BUY_BTN[1] + 5), "買い", font=font, fill=(255,255,255))
+    draw.text((SELL_BTN[0] + 55, SELL_BTN[1] + 5), "売り", font=font, fill=(255,255,255))
+    draw.text((EXIT_BTN[0] + 55, EXIT_BTN[1] + 5), "決済", font=font, fill=(255,255,255))
+
+    draw.text((LOT_100_BTN[0] + 10, LOT_100_BTN[1] + 8), "100", font=lot_font, fill=(255,255,255))
+    draw.text((LOT_200_BTN[0] + 10, LOT_200_BTN[1] + 8), "200", font=lot_font, fill=(255,255,255))
+    draw.text((LOT_500_BTN[0] + 10, LOT_500_BTN[1] + 8), "500", font=lot_font, fill=(255,255,255))
+    draw.text((LOT_1000_BTN[0] + 5, LOT_1000_BTN[1] + 8), "1000", font=lot_font, fill=(255,255,255))
+    draw.text((LOT_CUSTOM_BTN[0] + 42, LOT_CUSTOM_BTN[1] + 7), "株数入力", font=lot_font, fill=(255,255,255))
+
+    # PIL→OpenCV変換
+    img[:] = cv2.cvtColor(
+        np.array(pil_img),
+        cv2.COLOR_RGB2BGR
+    )
+
+def draw_status(img):
+
+    pil_img = Image.fromarray(
+        cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    )
+
+    draw = ImageDraw.Draw(pil_img)
+
+    panel_w = 350
+    panel_h = 335
+
+    # 下端はみ出し解消のため上方向へシフト
+    margin_x = 30
+    margin_y = 95
+
+    x0 = img.shape[1] - panel_w - margin_x
+    y0 = max(0, img.shape[0] - panel_h - margin_y)
+
+    # 背景
+    draw.rectangle(
+        (x0, y0, x0 + panel_w, y0 + panel_h),
+        fill=(0, 0, 0)
+    )
+
+    y = y0 + 10
+    step_y = 43
+
+    draw.text(
+        (x0 + 16, y),
+        f"ロット: {lot_shares}株",
+        font=status_font,
+        fill=(255, 200, 100)
+    )
+
+    y += step_y
+
+    if last_entry_price is not None and last_exit_price is not None:
+
+        text = (
+            f"{last_entry_price:.1f}"
+            f" → "
+            f"{last_exit_price:.1f}"
+        )
+
+    elif position_price is not None:
+
+        text = f"建値: {position_price:.1f}"
+
+    else:
+
+        text = "建値: ---"
+
+    draw.text(
+        (x0 + 16, y),
+        text,
+        font=status_font,
+        fill=(255,255,255)
+    )
+
+    y += step_y
+
+    profit_color = (
+        (0,255,0)
+        if last_profit >= 0
+        else
+        (255,0,0)
+    )
+
+    draw.text(
+        (x0 + 16, y),
+        f"今回損益: {last_profit:.0f}円",
+        font=status_font,
+        fill=profit_color
+    )
+
+    y += step_y
+
+    draw.text(
+        (x0 + 16, y),
+        f"累計: {total_profit:.0f}円",
+        font=status_font,
+        fill=(255,255,0)
+    )
+
+    y += step_y
+
+    if trade_count > 0:
+        rate = win_count / trade_count * 100
+    else:
+        rate = 0
+
+    draw.text(
+        (x0 + 16, y),
+        f"勝率: {rate:.1f}%",
+        font=status_font,
+        fill=(0,255,255)
+    )
+
+    y += step_y
+
+    draw.text(
+        (x0 + 16, y),
+        f"利益累計: {gross_profit:.0f}円",
+        font=status_font,
+        fill=(0,255,0)
+    )
+
+    y += step_y
+
+    draw.text(
+        (x0 + 16, y),
+        f"損失累計: {gross_loss:.0f}円",
+        font=status_font,
+        fill=(255,100,100)
+    )
+
+    img[:] = cv2.cvtColor(
+        np.array(pil_img),
+        cv2.COLOR_RGB2BGR
+    )
+
+cv2.setMouseCallback(
+    "Replay",
+    mouse_callback
+)
+
+
+def read_price(frame):
+
+    roi = frame[
+        ROI_Y:ROI_Y + ROI_H,
+        ROI_X:ROI_X + ROI_W
+    ]
+
+    gray = cv2.cvtColor(
         roi,
-        "eng",
-        {
-            tessedit_char_whitelist: "0123456789,.",
-            tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
-        }
-    );
+        cv2.COLOR_BGR2GRAY
+    )
 
-    const rawText = (result.data.text || "").trim();
-    let cleaned = rawText.replace(/[^0-9,.]/g, "");
+    gray = cv2.resize(
+        gray,
+        None,
+        fx=6,
+        fy=6,
+        interpolation=cv2.INTER_CUBIC
+    )
 
-    const match = cleaned.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?/);
-    if (!match) {
-        console.warn("OCR数値抽出失敗:", rawText);
-        return null;
-    }
+    _, binary = cv2.threshold(
+        gray,
+        0,
+        255,
+        cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )
 
-    const price = parseFloat(match[0].replace(/,/g, ""));
-    if (isNaN(price)) {
-        return null;
-    }
+    text = pytesseract.image_to_string(
+        binary,
+        config=(
+            "--oem 3 "
+            "--psm 7 "
+            "-c tessedit_char_whitelist=0123456789,."
+        )
+    )
 
-    return price;
-}
+    text = text.strip()
 
-function updateSummaryUI() {
-    const totalEl = document.getElementById("total");
-    const grossProfitEl = document.getElementById("grossProfit");
-    const grossLossEl = document.getElementById("grossLoss");
-    const winrateEl = document.getElementById("winrate");
+    text = re.sub(
+        r"[^0-9,\.]",
+        "",
+        text
+    )
 
-    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`;
-    totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
+    m = re.search(
+        r"\d{1,3},\d{3}(?:\.\d)?",
+        text
+    )
 
-    grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
-    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
+    if m:
+        text = m.group(0)
 
-    const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
-    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
-}
+    try:
+        price = float(text.replace(",", ""))
+        return price
 
-// 買いエントリー
-async function buy() {
-    if (isBusy) return;
-    isBusy = true;
+    except:
+        print("OCR失敗")
+        timestamp = datetime.now().strftime(
+            "%Y%m%d_%H%M%S_%f"
+        )
 
-    const statusEl = document.getElementById("status");
-    const prevStatus = statusEl.innerText;
-    statusEl.innerText = "買い価格を読み取り中...";
+        cv2.imwrite(
+            f"ocr_fail/{timestamp}_roi.png",
+            roi
+        )
 
-    try {
-        const price = await readCurrentPrice();
-        if (price === null) {
-            statusEl.innerText = prevStatus;
-            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
-            return;
-        }
+        cv2.imwrite(
+            f"ocr_fail/{timestamp}_gray.png",
+            gray
+        )
 
-        positionPrice = price;
-        positionType = "LONG";
-        statusEl.innerText = `買い保有中 (${shares}株) : ${price.toFixed(1)}`;
-    } finally {
-        isBusy = false;
-    }
-}
+        cv2.imwrite(
+            f"ocr_fail/{timestamp}_binary.png",
+            binary
+        )
 
-// 空売りエントリー
-async function sell() {
-    if (isBusy) return;
-    isBusy = true;
+        print("OCR失敗:", text)
 
-    const statusEl = document.getElementById("status");
-    const prevStatus = statusEl.innerText;
-    statusEl.innerText = "売り価格を読み取り中...";
+        return None
 
-    try {
-        const price = await readCurrentPrice();
-        if (price === null) {
-            statusEl.innerText = prevStatus;
-            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
-            return;
-        }
 
-        positionPrice = price;
-        positionType = "SHORT";
-        statusEl.innerText = `売り保有中 (${shares}株) : ${price.toFixed(1)}`;
-    } finally {
-        isBusy = false;
-    }
-}
+while True:
 
-// 決済（買い保有なら返済売り、空売り保有なら買い戻し）
-async function exitTrade() {
-    if (isBusy) return;
+    if not paused:
+        ret, frame = cap.read()
 
-    if (positionPrice === null || positionType === null) {
-        alert("ポジションなし");
-        return;
-    }
+        if not ret:
+            break
 
-    isBusy = true;
-    const statusEl = document.getElementById("status");
-    const prevStatus = statusEl.innerText;
-    statusEl.innerText = "決済価格を読み取り中...";
+        current_frame = frame.copy()
 
-    try {
-        const exitPrice = await readCurrentPrice();
-        if (exitPrice === null) {
-            statusEl.innerText = prevStatus;
-            alert("決済価格を取得できませんでした。枠位置や動画フレームを確認してください。");
-            return;
-        }
+    display = current_frame.copy()
 
-        const diff = positionType === "LONG"
-            ? (exitPrice - positionPrice)
-            : (positionPrice - exitPrice);
+    if isShowROI:
+        cv2.rectangle(
+            display,
+            (ROI_X, ROI_Y),
+            (ROI_X + ROI_W, ROI_Y + ROI_H),
+            (0, 255, 0),
+            1
+        )
 
-        const profit = diff * shares;
+    draw_buttons(display)
 
-        if (profit > 0) {
-            grossProfit += profit;
-            winCount++;
-        } else {
-            grossLoss += profit;
-        }
+    draw_status(display)
 
-        totalProfit += profit;
-        tradeCount++;
+    display = cv2.resize(
+        display,
+        None,
+        fx=SCALE,
+        fy=SCALE,
+        interpolation=cv2.INTER_AREA
+    )
 
-        const sideLabel = positionType === "LONG" ? "買い" : "空売り";
-        const profitRounded = Math.round(profit);
+    display = cv2.convertScaleAbs(
+        display,
+        alpha=1.12,
+        beta=0
+    )
 
-        const lastProfitEl = document.getElementById("lastProfit");
-        lastProfitEl.innerText = `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円`;
-        lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
+    blur = cv2.GaussianBlur(
+        display,
+        (0, 0),
+        2.0
+    )
 
-        document.getElementById("lastTrade").innerText =
-            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
+    display = cv2.addWeighted(
+        display,
+        2.2,
+        blur,
+        -1.2,
+        0
+    )
 
-        statusEl.innerText = "ポジションなし";
-        updateSummaryUI();
+    cv2.imshow("Replay", display)
 
-        positionPrice = null;
-        positionType = null;
-    } finally {
-        isBusy = false;
-    }
-}
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    delay = int(1000 / fps) if fps and fps > 0 else 30
+    key = cv2.waitKey(delay) & 0xFF
 
-// OCR単体テスト用
-async function testOCR() {
-    if (isBusy) return;
-    isBusy = true;
+    if button_action == "BUY":
+        key = ord("1")
+        button_action = None
 
-    const statusEl = document.getElementById("status");
-    statusEl.innerText = "OCRテスト中...";
+    elif button_action == "SELL":
+        key = ord("2")
+        button_action = None
 
-    try {
-        const price = await readCurrentPrice();
-        if (price === null) {
-            alert("認識失敗");
-            statusEl.innerText = "OCR完了: 失敗";
-        } else {
-            alert("認識結果: " + price);
-            statusEl.innerText = "OCR完了: " + price;
-        }
-    } finally {
-        isBusy = false;
-    }
-}
-</script>
+    elif button_action == "EXIT":
+        key = ord("3")
+        button_action = None
 
-</body>
-</html>
+    elif button_action == "LOT_100":
+        set_lot_shares(100)
+        button_action = None
+
+    elif button_action == "LOT_200":
+        set_lot_shares(200)
+        button_action = None
+
+    elif button_action == "LOT_500":
+        set_lot_shares(500)
+        button_action = None
+
+    elif button_action == "LOT_1000":
+        set_lot_shares(1000)
+        button_action = None
+
+    elif button_action == "LOT_CUSTOM":
+        prompt_lot_shares_dialog()
+        button_action = None
+
+    # Pキー:停止
+    if key == ord("p"):
+        paused = not paused
+        print(current_frame.shape)
+
+    # Bキー:価格取得
+    elif key == ord("b"):
+
+        if current_frame is not None:
+
+            price = read_price(current_frame)
+
+            print("読取価格 =", price)
+
+    # Lキー: ロット株数を入力ダイアログで指定
+    elif key == ord("l"):
+        prompt_lot_shares_dialog()
+
+    elif key == ord("1"):
+
+        if current_frame is not None:
+
+            price = read_price(current_frame)
+
+            if price is not None:
+
+                position_price = price
+                position_type = "LONG"
+                last_entry_price = price
+                last_exit_price = None
+                last_profit = 0
+
+                print(f"買いエントリー ({lot_shares}株) {price}")
+
+                last_message = f"買い {price}"
+
+            else:
+
+                print("価格取得失敗")
+
+    elif key == ord("2"):
+
+        price = read_price(current_frame)
+
+        if price is not None:
+
+            position_price = price
+            position_type = "SHORT"
+            last_entry_price = price
+            last_exit_price = None
+            last_profit = 0
+
+            print(f"空売りエントリー ({lot_shares}株) {price}")
+
+            last_message = f"空売り {price}"
+
+    elif key == ord("3"):
+
+        price = read_price(current_frame)
+        last_exit_price = price
+
+        exit_price = price
+
+        if price is not None:
+
+            if position_price is None:
+
+                print("ポジションなし")
+
+            else:
+
+                if position_type == "LONG":
+
+                    profit = (
+                        price - position_price
+                    )
+
+                elif position_type == "SHORT":
+
+                    profit = (
+                        position_price - price
+                    )
+
+                profit *= lot_shares
+
+                last_profit = profit
+
+                total_profit += profit
+                trade_count += 1
+
+                if profit > 0:
+                    win_count += 1
+                    gross_profit += profit
+                else:
+                    gross_loss += profit
+
+                print(
+                    f"決済 {price}"
+                )
+
+                print(
+                    f"{position_type} ({lot_shares}株) "
+                    f"損益 = {profit:.0f} 円"
+                )
+
+                last_message = (
+                    f"損益 {profit:.0f}円"
+                )
+
+                print(
+                    f"累計 = {total_profit:.0f} 円"
+                )
+
+                print(
+                    f"勝率 = "
+                    f"{win_count/trade_count*100:.1f} %"
+                )
+                print()
+
+                position_price = None
+                position_type = None
+
+    elif key == ord("f"):
+
+        current = cap.get(cv2.CAP_PROP_POS_FRAMES)
+
+        cap.set(
+            cv2.CAP_PROP_POS_FRAMES,
+            current + 50
+        )
+
+        print("10秒進む")
+
+    elif key == ord("g"):
+
+        current = cap.get(cv2.CAP_PROP_POS_FRAMES)
+
+        cap.set(
+            cv2.CAP_PROP_POS_FRAMES,
+            current + 50*6
+        )
+
+        print("60秒進む")
+
+    elif key == ord("r"):
+
+        current = cap.get(cv2.CAP_PROP_POS_FRAMES)
+
+        cap.set(
+            cv2.CAP_PROP_POS_FRAMES,
+            max(0, current - 50)
+        )
+
+        print("10秒戻る")
+
+    # ESC終了
+    elif key == 27:
+        break
+
+cap.release()
+cv2.destroyAllWindows()
