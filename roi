@@ -45,13 +45,15 @@
 
     position:absolute;
 
-    border:1px solid yellow;
+    border:3px solid yellow;
 
-    background:transparent;
+    background:rgba(255,255,0,0.2);
 
     z-index:99999;
 
     pointer-events:none;
+
+    box-sizing:border-box;
 }
 
 </style>
