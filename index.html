@@ -139,6 +139,7 @@ body {
 
 <div class="debug-area">
     <button onclick="testOCR()">OCRテスト</button>
+    <button onclick="toggleRoiBox()">ROI 表示/非表示</button>
     <br>
     OCR画像
     <canvas id="debugCanvas" width="600" height="240"></canvas>
@@ -161,6 +162,9 @@ const BASE_VIDEO_H = 200;
 // 黄色枠より左側を除外するために動画を左へずらす量（4倍表示後のピクセル）
 const SHIFT_LEFT = 450;
 
+// ROI枠の初期表示状態（false: 非表示 / true: 表示）
+let showRoiBox = false;
+
 // 2値化のしきい値（必要に応じて調整）
 const THRESHOLD = 100;
 
@@ -173,7 +177,7 @@ const videoContainer = document.getElementById("videoContainer");
 const videoStage = document.getElementById("videoStage");
 const roiBox = document.getElementById("roiBox");
 
-// 動画と表示エリアの両方を4倍にし、黄色枠の位置を合わせる
+// 動画と表示エリアの両方を4倍にし、ROI枠の表示状態・位置を合わせる
 function applyCropLayout() {
     const scaledW = BASE_VIDEO_W * ZOOM;
     const scaledH = BASE_VIDEO_H * ZOOM;
@@ -190,10 +194,25 @@ function applyCropLayout() {
     video.style.transformOrigin = "top left";
     video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
 
-    roiBox.style.left = ((ROI_X - baseOffsetX) * ZOOM) + "px";
-    roiBox.style.top = (ROI_Y * ZOOM) + "px";
-    roiBox.style.width = (ROI_W * ZOOM) + "px";
-    roiBox.style.height = (ROI_H * ZOOM) + "px";
+    if (showRoiBox) {
+        roiBox.style.display = "block";
+        roiBox.style.left = ((ROI_X - baseOffsetX) * ZOOM) + "px";
+        roiBox.style.top = (ROI_Y * ZOOM) + "px";
+        roiBox.style.width = (ROI_W * ZOOM) + "px";
+        roiBox.style.height = (ROI_H * ZOOM) + "px";
+    } else {
+        roiBox.style.display = "none";
+    }
+}
+
+// デバッグ欄のボタンからROI枠の表示／非表示を切り替える
+function toggleRoiBox() {
+    if (showRoiBox) {
+        showRoiBox = false;
+    } else {
+        showRoiBox = true;
+    }
+    applyCropLayout();
 }
 
 applyCropLayout();
