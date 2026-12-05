@@ -14,6 +14,15 @@ body {
     color: #f0f0f0;
 }
 
+h1 {
+    font-size: 24px;
+    margin: 0 0 12px 0;
+}
+
+#videoFile {
+    font-size: 28px;
+}
+
 #videoContainer {
     max-width: 100%;
     overflow: auto;
@@ -36,7 +45,10 @@ body {
     bottom: 215px; /* #panel（bottom: 45px）の少し上に来るよう調整 */
     left: 10px;
     z-index: 999;
-    width: fit-content;
+    width: 240px; /* +10秒の右で折り返して下に再生・一時停止を並べる幅 */
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
 }
 
 #overlay button {
@@ -45,7 +57,6 @@ body {
     padding: 0 8px;
     font-size: 16px;
     font-weight: bold;
-    margin-right: 5px;
     border: none;
     border-radius: 5px;
     background: rgba(0, 0, 0, 0.78);
@@ -124,6 +135,8 @@ body {
         <button onclick="exitTrade()">決済</button>
         <button onclick="seekVideo(-10)">-10秒</button>
         <button onclick="seekVideo(10)">+10秒</button>
+        <button onclick="playVideo()">再生</button>
+        <button onclick="pauseVideo()">一時停止</button>
     </div>
 
     <div id="videoStage">
@@ -195,6 +208,24 @@ function seekVideo(deltaSec) {
     } else {
         video.currentTime = Math.max(0, targetTime);
     }
+}
+
+// 動画を再生する
+function playVideo() {
+    if (!video.src) {
+        alert("動画を読み込んでください");
+        return;
+    }
+    video.play();
+}
+
+// 動画を一時停止する
+function pauseVideo() {
+    if (!video.src) {
+        alert("動画を読み込んでください");
+        return;
+    }
+    video.pause();
 }
 
 // 動画と表示エリアの両方を4倍にし、ROI枠の表示状態・位置を合わせる
