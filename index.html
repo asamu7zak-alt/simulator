@@ -478,4 +478,267 @@ function applyCropLayout() {
     }
 }
 
-// デバッグ欄の
+// デバッグ欄のボタンからROI枠の表示／非表示を切り替える
+function toggleRoiBox() {
+    if (showRoiBox) {
+        showRoiBox = false;
+    } else {
+        showRoiBox = true;
+    }
+    applyCropLayout();
+}
+
+applyCropLayout();
+video.addEventListener("loadedmetadata", applyCropLayout);
+window.addEventListener("resize", applyCropLayout);
+
+let grossProfit = 0;
+let grossLoss = 0;
+let tradeCount = 0;
+let winCount = 0;
+let totalProfit = 0;
+
+let positionPrice = null;
+let positionType = null; // "LONG" または "SHORT"
+let isBusy = false;
+
+fileInput.addEventListener("change", function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    video.src = URL.createObjectURL(file);
+});
+
+// ROIを切り出して2値化Canvasを作成し、デバッグ表示も更新する共通処理
+function extractROICanvas() {
+    if (!video.videoWidth || !video.videoHeight) {
+        return null;
+    }
+
+    const roi = document.createElement("canvas");
+    const rctx = roi.getContext("2d");
+
+    roi.width = 600;
+    roi.height = Math.max(1, Math.round(600 * (ROI_H / ROI_W)));
+
+    const displayW = video.clientWidth || BASE_VIDEO_W;
+    const displayH = video.clientHeight || BASE_VIDEO_H;
+    const scaleX = video.videoWidth / displayW;
+    const scaleY = video.videoHeight / displayH;
+
+    const sx = ROI_X * scaleX;
+    const sy = ROI_Y * scaleY;
+    const sw = ROI_W * scaleX;
+    const sh = ROI_H * scaleY;
+
+    rctx.imageSmoothingEnabled = true;
+    rctx.imageSmoothingQuality = "high";
+    rctx.drawImage(video, sx, sy, sw, sh, 0, 0, roi.width, roi.height);
+
+    const imgData = rctx.getImageData(0, 0, roi.width, roi.height);
+    const data = imgData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+        const maxChannel = Math.max(data[i], data[i + 1], data[i + 2]);
+        const value = maxChannel > THRESHOLD ? 255 : 0;
+        data[i] = value;
+        data[i + 1] = value;
+        data[i + 2] = value;
+    }
+
+    rctx.putImageData(imgData, 0, 0);
+
+    // デバッグ表示を更新（#debugCanvas のみ）
+    const debugCanvas = document.getElementById("debugCanvas");
+    const debugCtx = debugCanvas.getContext("2d");
+    debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
+    debugCtx.drawImage(roi, 0, 0, debugCanvas.width, debugCanvas.height);
+
+    return roi;
+}
+
+// OCRで現在値を取得して数値（number）で返す（失敗時は null）
+async function readCurrentPrice() {
+    const roi = extractROICanvas();
+    if (!roi) {
+        alert("動画を読み込んでください");
+        return null;
+    }
+
+    const result = await Tesseract.recognize(
+        roi,
+        "eng",
+        {
+            tessedit_char_whitelist: "0123456789,.",
+            tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
+        }
+    );
+
+    const rawText = (result.data.text || "").trim();
+    let cleaned = rawText.replace(/[^0-9,.]/g, "");
+
+    const match = cleaned.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?/);
+    if (!match) {
+        console.warn("OCR数値抽出失敗:", rawText);
+        return null;
+    }
+
+    const price = parseFloat(match[0].replace(/,/g, ""));
+    if (isNaN(price)) {
+        return null;
+    }
+
+    return price;
+}
+
+function updateSummaryUI() {
+    const totalEl = document.getElementById("total");
+    const grossProfitEl = document.getElementById("grossProfit");
+    const grossLossEl = document.getElementById("grossLoss");
+    const winrateEl = document.getElementById("winrate");
+
+    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`;
+    totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
+
+    grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
+    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
+
+    const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
+    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
+}
+
+// 買いエントリー
+async function buy() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "買い価格を読み取り中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            statusEl.innerText = prevStatus;
+            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        positionPrice = price;
+        positionType = "LONG";
+        statusEl.innerText = `買い保有中 (${shares}株) : ${price.toFixed(1)}`;
+        playFillSound("entry");
+    } finally {
+        isBusy = false;
+    }
+}
+
+// 空売りエントリー
+async function sell() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "売り価格を読み取り中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            statusEl.innerText = prevStatus;
+            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        positionPrice = price;
+        positionType = "SHORT";
+        statusEl.innerText = `売り保有中 (${shares}株) : ${price.toFixed(1)}`;
+        playFillSound("entry");
+    } finally {
+        isBusy = false;
+    }
+}
+
+// 決済（買い保有なら返済売り、空売り保有なら買い戻し）
+async function exitTrade() {
+    if (isBusy) return;
+
+    if (positionPrice === null || positionType === null) {
+        alert("ポジションなし");
+        return;
+    }
+
+    isBusy = true;
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "決済価格を読み取り中...";
+
+    try {
+        const exitPrice = await readCurrentPrice();
+        if (exitPrice === null) {
+            statusEl.innerText = prevStatus;
+            alert("決済価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        const diff = positionType === "LONG"
+            ? (exitPrice - positionPrice)
+            : (positionPrice - exitPrice);
+
+        const profit = diff * shares;
+
+        if (profit > 0) {
+            grossProfit += profit;
+            winCount++;
+        } else {
+            grossLoss += profit;
+        }
+
+        totalProfit += profit;
+        tradeCount++;
+
+        const sideLabel = positionType === "LONG" ? "買い" : "空売り";
+        const profitRounded = Math.round(profit);
+
+        const lastProfitEl = document.getElementById("lastProfit");
+        lastProfitEl.innerText = `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円`;
+        lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
+
+        document.getElementById("lastTrade").innerText =
+            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
+
+        statusEl.innerText = "ポジションなし";
+        updateSummaryUI();
+        playFillSound("exit");
+
+        positionPrice = null;
+        positionType = null;
+    } finally {
+        isBusy = false;
+    }
+}
+
+// OCR単体テスト用
+async function testOCR() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    statusEl.innerText = "OCRテスト中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            alert("認識失敗");
+            statusEl.innerText = "OCR完了: 失敗";
+        } else {
+            alert("認識結果: " + price);
+            statusEl.innerText = "OCR完了: " + price;
+        }
+    } finally {
+        isBusy = false;
+    }
+}
+</script>
+
+</body>
+</html>
