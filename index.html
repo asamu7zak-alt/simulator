@@ -260,8 +260,451 @@ h1 {
 <div class="debug-area">
     <button onclick="testOCR()">OCRテスト</button>
     <button onclick="toggleRoiBox()">ROI 表示/非表示</button>
-    <button type="button" onclick="playFillSound()">約定音テスト</button>
-    <button type="button" onclick="pickSoundFile()">効果音を固定登録</button>
-    <input type="file" id="soundFileInput" accept="audio/*,.wav" style="display:none;">
+    <button type="button" onclick="playFillSound('entry')">約定音テスト</button>
     <br>
     OCR画像
+    <canvas id="debugCanvas" width="600" height="240"></canvas>
+</div>
+
+<script>
+const ROI_X = 120;
+const ROI_Y = 20;
+const ROI_W = 20;
+const ROI_H = 3;
+
+const ZOOM = 4;
+const BASE_VIDEO_W = 360;
+const BASE_VIDEO_H = 200;
+const SHIFT_LEFT = 450;
+
+let showRoiBox = false;
+const THRESHOLD = 100;
+let shares = 100;
+
+// 決め打ちの約定効果音（Web Audio API）
+let audioCtx = null;
+let noiseBufferCache = null;
+
+function getAudioContext() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+    }
+    return audioCtx;
+}
+
+function getNoiseBuffer(ctx) {
+    if (noiseBufferCache && noiseBufferCache.sampleRate === ctx.sampleRate) {
+        return noiseBufferCache;
+    }
+    const length = Math.floor(ctx.sampleRate * 0.45);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+    }
+    noiseBufferCache = buffer;
+    return buffer;
+}
+
+// 決め打ちの「シャイーン！」系効果音を再生する
+function playFillSound(kind = "entry") {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const isExit = kind === "exit";
+
+    // 1. 「シャッ」：高域へ駆け上がるノイズスイープ
+    const noise = ctx.createBufferSource();
+    noise.buffer = getNoiseBuffer(ctx);
+
+    const sweepFilter = ctx.createBiquadFilter();
+    sweepFilter.type = "bandpass";
+    sweepFilter.frequency.setValueAtTime(1400, now);
+    sweepFilter.frequency.exponentialRampToValueAtTime(6200, now + 0.14);
+    sweepFilter.frequency.exponentialRampToValueAtTime(3200, now + 0.34);
+    sweepFilter.Q.setValueAtTime(3.2, now);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.001, now);
+    noiseGain.gain.linearRampToValueAtTime(0.42, now + 0.025);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    noise.connect(sweepFilter);
+    sweepFilter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+
+    noise.start(now);
+    noise.stop(now + 0.36);
+
+    // 2. 「イーン！」：メインのピッチ上昇＋澄んだ高音余韻
+    const mainOsc = ctx.createOscillator();
+    mainOsc.type = "triangle";
+    const startFreq = isExit ? 480 : 540;
+    const peakFreq = isExit ? 1960 : 2350;
+    mainOsc.frequency.setValueAtTime(startFreq, now);
+    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq, now + 0.13);
+    mainOsc.frequency.setValueAtTime(peakFreq, now + 0.14);
+    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq * 0.96, now + 0.38);
+
+    const mainGain = ctx.createGain();
+    mainGain.gain.setValueAtTime(0.001, now);
+    mainGain.gain.linearRampToValueAtTime(0.28, now + 0.02);
+    mainGain.gain.exponentialRampToValueAtTime(0.001, now + 0.39);
+
+    mainOsc.connect(mainGain);
+    mainGain.connect(ctx.destination);
+
+    mainOsc.start(now);
+    mainOsc.stop(now + 0.4);
+
+    // 3. キラッと光る高域ハーモニー
+    const sparkleOsc = ctx.createOscillator();
+    sparkleOsc.type = "sine";
+    sparkleOsc.frequency.setValueAtTime(startFreq * 2, now + 0.015);
+    sparkleOsc.frequency.exponentialRampToValueAtTime(peakFreq * 1.5, now + 0.15);
+    sparkleOsc.frequency.exponentialRampToValueAtTime(peakFreq * 1.48, now + 0.36);
+
+    const sparkleGain = ctx.createGain();
+    sparkleGain.gain.setValueAtTime(0.0001, now + 0.015);
+    sparkleGain.gain.linearRampToValueAtTime(0.18, now + 0.035);
+    sparkleGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.37);
+
+    sparkleOsc.connect(sparkleGain);
+    sparkleGain.connect(ctx.destination);
+
+    sparkleOsc.start(now + 0.015);
+    sparkleOsc.stop(now + 0.38);
+}
+
+const fileInput = document.getElementById("videoFile");
+const video = document.getElementById("video");
+const videoContainer = document.getElementById("videoContainer");
+const videoStage = document.getElementById("videoStage");
+const roiBox = document.getElementById("roiBox");
+const sharesInput = document.getElementById("sharesInput");
+
+function applySharesInput() {
+    const val = parseInt(sharesInput.value, 10);
+    if (!Number.isFinite(val) || val <= 0) {
+        sharesInput.value = shares;
+        return;
+    }
+    shares = val;
+}
+
+function setQuickShares(newShares) {
+    shares = newShares;
+    sharesInput.value = newShares;
+}
+
+function seekVideo(deltaSec) {
+    if (!video.src) {
+        alert("動画を読み込んでください");
+        return;
+    }
+
+    const targetTime = video.currentTime + deltaSec;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+        video.currentTime = Math.min(video.duration, Math.max(0, targetTime));
+    } else {
+        video.currentTime = Math.max(0, targetTime);
+    }
+}
+
+function playVideo() {
+    if (!video.src) {
+        alert("動画を読み込んでください");
+        return;
+    }
+    video.play();
+}
+
+function pauseVideo() {
+    if (!video.src) {
+        alert("動画を読み込んでください");
+        return;
+    }
+    video.pause();
+}
+
+function applyCropLayout() {
+    const scaledW = BASE_VIDEO_W * ZOOM;
+    const scaledH = BASE_VIDEO_H * ZOOM;
+    const baseOffsetX = SHIFT_LEFT / ZOOM;
+
+    videoContainer.style.width = scaledW + "px";
+    videoContainer.style.height = scaledH + "px";
+
+    videoStage.style.width = scaledW + "px";
+    videoStage.style.height = scaledH + "px";
+
+    video.style.width = BASE_VIDEO_W + "px";
+    video.style.height = BASE_VIDEO_H + "px";
+    video.style.transformOrigin = "top left";
+    video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
+
+    if (showRoiBox) {
+        roiBox.style.display = "block";
+        roiBox.style.left = ((ROI_X - baseOffsetX) * ZOOM) + "px";
+        roiBox.style.top = (ROI_Y * ZOOM) + "px";
+        roiBox.style.width = (ROI_W * ZOOM) + "px";
+        roiBox.style.height = (ROI_H * ZOOM) + "px";
+    } else {
+        roiBox.style.display = "none";
+    }
+}
+
+function toggleRoiBox() {
+    showRoiBox = !showRoiBox;
+    applyCropLayout();
+}
+
+applyCropLayout();
+video.addEventListener("loadedmetadata", applyCropLayout);
+window.addEventListener("resize", applyCropLayout);
+
+let grossProfit = 0;
+let grossLoss = 0;
+let tradeCount = 0;
+let winCount = 0;
+let totalProfit = 0;
+
+let positionPrice = null;
+let positionType = null;
+let isBusy = false;
+
+fileInput.addEventListener("change", function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    video.src = URL.createObjectURL(file);
+});
+
+function extractROICanvas() {
+    if (!video.videoWidth || !video.videoHeight) {
+        return null;
+    }
+
+    const roi = document.createElement("canvas");
+    const rctx = roi.getContext("2d");
+
+    roi.width = 600;
+    roi.height = Math.max(1, Math.round(600 * (ROI_H / ROI_W)));
+
+    const displayW = video.clientWidth || BASE_VIDEO_W;
+    const displayH = video.clientHeight || BASE_VIDEO_H;
+    const scaleX = video.videoWidth / displayW;
+    const scaleY = video.videoHeight / displayH;
+
+    const sx = ROI_X * scaleX;
+    const sy = ROI_Y * scaleY;
+    const sw = ROI_W * scaleX;
+    const sh = ROI_H * scaleY;
+
+    rctx.imageSmoothingEnabled = true;
+    rctx.imageSmoothingQuality = "high";
+    rctx.drawImage(video, sx, sy, sw, sh, 0, 0, roi.width, roi.height);
+
+    const imgData = rctx.getImageData(0, 0, roi.width, roi.height);
+    const data = imgData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+        const maxChannel = Math.max(data[i], data[i + 1], data[i + 2]);
+        const value = maxChannel > THRESHOLD ? 255 : 0;
+        data[i] = value;
+        data[i + 1] = value;
+        data[i + 2] = value;
+    }
+
+    rctx.putImageData(imgData, 0, 0);
+
+    const debugCanvas = document.getElementById("debugCanvas");
+    const debugCtx = debugCanvas.getContext("2d");
+    debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
+    debugCtx.drawImage(roi, 0, 0, debugCanvas.width, debugCanvas.height);
+
+    return roi;
+}
+
+async function readCurrentPrice() {
+    const roi = extractROICanvas();
+    if (!roi) {
+        alert("動画を読み込んでください");
+        return null;
+    }
+
+    const result = await Tesseract.recognize(
+        roi,
+        "eng",
+        {
+            tessedit_char_whitelist: "0123456789,.",
+            tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
+        }
+    );
+
+    const rawText = (result.data.text || "").trim();
+    const cleaned = rawText.replace(/[^0-9,.]/g, "");
+
+    const match = cleaned.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?/);
+    if (!match) {
+        console.warn("OCR数値抽出失敗:", rawText);
+        return null;
+    }
+
+    const price = parseFloat(match[0].replace(/,/g, ""));
+    return isNaN(price) ? null : price;
+}
+
+function updateSummaryUI() {
+    const totalEl = document.getElementById("total");
+    const grossProfitEl = document.getElementById("grossProfit");
+    const grossLossEl = document.getElementById("grossLoss");
+    const winrateEl = document.getElementById("winrate");
+
+    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`;
+    totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
+
+    grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
+    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
+
+    const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
+    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
+}
+
+async function buy() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "買い価格を読み取り中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            statusEl.innerText = prevStatus;
+            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        positionPrice = price;
+        positionType = "LONG";
+        statusEl.innerText = `買い保有中 (${shares}株) : ${price.toFixed(1)}`;
+        playFillSound("entry");
+    } finally {
+        isBusy = false;
+    }
+}
+
+async function sell() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "売り価格を読み取り中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            statusEl.innerText = prevStatus;
+            alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        positionPrice = price;
+        positionType = "SHORT";
+        statusEl.innerText = `売り保有中 (${shares}株) : ${price.toFixed(1)}`;
+        playFillSound("entry");
+    } finally {
+        isBusy = false;
+    }
+}
+
+async function exitTrade() {
+    if (isBusy) return;
+
+    if (positionPrice === null || positionType === null) {
+        alert("ポジションなし");
+        return;
+    }
+
+    isBusy = true;
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "決済価格を読み取り中...";
+
+    try {
+        const exitPrice = await readCurrentPrice();
+        if (exitPrice === null) {
+            statusEl.innerText = prevStatus;
+            alert("決済価格を取得できませんでした。枠位置や動画フレームを確認してください。");
+            return;
+        }
+
+        const diff = positionType === "LONG"
+            ? (exitPrice - positionPrice)
+            : (positionPrice - exitPrice);
+
+        const profit = diff * shares;
+
+        if (profit > 0) {
+            grossProfit += profit;
+            winCount++;
+        } else {
+            grossLoss += profit;
+        }
+
+        totalProfit += profit;
+        tradeCount++;
+
+        const sideLabel = positionType === "LONG" ? "買い" : "空売り";
+        const profitRounded = Math.round(profit);
+
+        const lastProfitEl = document.getElementById("lastProfit");
+        lastProfitEl.innerText = `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円`;
+        lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
+
+        document.getElementById("lastTrade").innerText =
+            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
+
+        statusEl.innerText = "ポジションなし";
+        updateSummaryUI();
+        playFillSound("exit");
+
+        positionPrice = null;
+        positionType = null;
+    } finally {
+        isBusy = false;
+    }
+}
+
+async function testOCR() {
+    if (isBusy) return;
+    isBusy = true;
+
+    const statusEl = document.getElementById("status");
+    statusEl.innerText = "OCRテスト中...";
+
+    try {
+        const price = await readCurrentPrice();
+        if (price === null) {
+            alert("認識失敗");
+            statusEl.innerText = "OCR完了: 失敗";
+        } else {
+            alert("認識結果: " + price);
+            statusEl.innerText = "OCR完了: " + price;
+        }
+    } finally {
+        isBusy = false;
+    }
+}
+</script>
+
+</body>
+</html>
