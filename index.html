@@ -95,6 +95,7 @@ h1 {
 
 #video {
     display: block;
+    filter: brightness(1.25) contrast(1.05);
 }
 
 #overlay {
@@ -279,7 +280,12 @@ const SHIFT_LEFT = 450;
 
 let showRoiBox = false;
 const THRESHOLD = 100;
+const VIDEO_BRIGHTNESS = 1.25;
 let shares = 100;
+
+function applyVideoBrightness() {
+    video.style.filter = `brightness(${VIDEO_BRIGHTNESS}) contrast(1.05)`;
+}
 
 // 新しい決め打ち約定効果音（「クリンッ！」＋軽快なスナップ感）
 let audioCtx = null;
@@ -364,6 +370,8 @@ const videoContainer = document.getElementById("videoContainer");
 const videoStage = document.getElementById("videoStage");
 const roiBox = document.getElementById("roiBox");
 const sharesInput = document.getElementById("sharesInput");
+
+applyVideoBrightness();
 
 function applySharesInput() {
     const val = parseInt(sharesInput.value, 10);
@@ -491,7 +499,10 @@ function extractROICanvas() {
     const data = imgData.data;
 
     for (let i = 0; i < data.length; i += 4) {
-        const maxChannel = Math.max(data[i], data[i + 1], data[i + 2]);
+        const boostedR = Math.min(255, data[i] * VIDEO_BRIGHTNESS);
+        const boostedG = Math.min(255, data[i + 1] * VIDEO_BRIGHTNESS);
+        const boostedB = Math.min(255, data[i + 2] * VIDEO_BRIGHTNESS);
+        const maxChannel = Math.max(boostedR, boostedG, boostedB);
         const value = maxChannel > THRESHOLD ? 255 : 0;
         data[i] = value;
         data[i + 1] = value;
