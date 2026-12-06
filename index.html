@@ -312,7 +312,7 @@ function getNoiseBuffer(ctx) {
     if (noiseBufferCache && noiseBufferCache.sampleRate === ctx.sampleRate) {
         return noiseBufferCache;
     }
-    const length = Math.floor(ctx.sampleRate * 0.35);
+    const length = Math.floor(ctx.sampleRate * 0.45);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) {
@@ -322,7 +322,7 @@ function getNoiseBuffer(ctx) {
     return buffer;
 }
 
-// 「バシーン！」というキレのあるインパクト音を再生する
+// 「シャイーン！」という鋭くきらびやかなスイープ音を再生する
 function playFillSound(kind = "entry") {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -330,68 +330,67 @@ function playFillSound(kind = "entry") {
     const now = ctx.currentTime;
     const isExit = kind === "exit";
 
-    // 1. 「バシッ」：鋭いノイズバースト（スナップ・打撃感）
+    // 1. 「シャッ」：高域を駆け上がるノイズスイープ
     const noise = ctx.createBufferSource();
     noise.buffer = getNoiseBuffer(ctx);
 
-    const bandpass = ctx.createBiquadFilter();
-    bandpass.type = "bandpass";
-    bandpass.frequency.setValueAtTime(isExit ? 1500 : 1850, now);
-    bandpass.frequency.exponentialRampToValueAtTime(550, now + 0.09);
-    bandpass.Q.setValueAtTime(1.4, now);
+    const sweepFilter = ctx.createBiquadFilter();
+    sweepFilter.type = "bandpass";
+    sweepFilter.frequency.setValueAtTime(1400, now);
+    sweepFilter.frequency.exponentialRampToValueAtTime(6200, now + 0.14);
+    sweepFilter.frequency.exponentialRampToValueAtTime(3200, now + 0.34);
+    sweepFilter.Q.setValueAtTime(3.2, now);
 
     const noiseGain = ctx.createGain();
     noiseGain.gain.setValueAtTime(0.001, now);
-    noiseGain.gain.linearRampToValueAtTime(0.55, now + 0.004);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    noiseGain.gain.linearRampToValueAtTime(0.42, now + 0.025);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
 
-    noise.connect(bandpass);
-    bandpass.connect(noiseGain);
+    noise.connect(sweepFilter);
+    sweepFilter.connect(noiseGain);
     noiseGain.connect(ctx.destination);
 
     noise.start(now);
-    noise.stop(now + 0.12);
+    noise.stop(now + 0.36);
 
-    // 2. 「シーン（ドンッ）」：ピッチ急降下＋余韻のあるボディ
-    const punchOsc = ctx.createOscillator();
-    punchOsc.type = "triangle";
-    const startFreq = isExit ? 340 : 420;
-    const endFreq = isExit ? 52 : 64;
-    punchOsc.frequency.setValueAtTime(startFreq, now);
-    punchOsc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.14);
+    // 2. 「イーン！」：メインのピッチ上昇＋澄んだ高音余韻
+    const mainOsc = ctx.createOscillator();
+    mainOsc.type = "triangle";
+    const startFreq = isExit ? 480 : 540;
+    const peakFreq = isExit ? 1960 : 2350;
+    mainOsc.frequency.setValueAtTime(startFreq, now);
+    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq, now + 0.13);
+    mainOsc.frequency.setValueAtTime(peakFreq, now + 0.14);
+    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq * 0.96, now + 0.38);
 
-    const punchGain = ctx.createGain();
-    punchGain.gain.setValueAtTime(0.001, now);
-    punchGain.gain.linearRampToValueAtTime(0.45, now + 0.005);
-    punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    const mainGain = ctx.createGain();
+    mainGain.gain.setValueAtTime(0.001, now);
+    mainGain.gain.linearRampToValueAtTime(0.28, now + 0.02);
+    mainGain.gain.exponentialRampToValueAtTime(0.001, now + 0.39);
 
-    punchOsc.connect(punchGain);
-    punchGain.connect(ctx.destination);
+    mainOsc.connect(mainGain);
+    mainGain.connect(ctx.destination);
 
-    punchOsc.start(now);
-    punchOsc.stop(now + 0.25);
+    mainOsc.start(now);
+    mainOsc.stop(now + 0.4);
 
-    // 3. 金属的なキレを足す高域の短い倍音
-    const snapOsc = ctx.createOscillator();
-    snapOsc.type = "sawtooth";
-    snapOsc.frequency.setValueAtTime(isExit ? 780 : 960, now);
-    snapOsc.frequency.exponentialRampToValueAtTime(140, now + 0.07);
+    // 3. キラッと光るオクターブ上のハーモニー
+    const sparkleOsc = ctx.createOscillator();
+    sparkleOsc.type = "sine";
+    sparkleOsc.frequency.setValueAtTime(startFreq * 2, now + 0.015);
+    sparkleOsc.frequency.exponentialRampToValueAtTime(peakFreq * 1.5, now + 0.15);
+    sparkleOsc.frequency.exponentialRampToValueAtTime(peakFreq * 1.48, now + 0.36);
 
-    const snapFilter = ctx.createBiquadFilter();
-    snapFilter.type = "highpass";
-    snapFilter.frequency.setValueAtTime(600, now);
+    const sparkleGain = ctx.createGain();
+    sparkleGain.gain.setValueAtTime(0.0001, now + 0.015);
+    sparkleGain.gain.linearRampToValueAtTime(0.18, now + 0.035);
+    sparkleGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.37);
 
-    const snapGain = ctx.createGain();
-    snapGain.gain.setValueAtTime(0.001, now);
-    snapGain.gain.linearRampToValueAtTime(0.2, now + 0.003);
-    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    sparkleOsc.connect(sparkleGain);
+    sparkleGain.connect(ctx.destination);
 
-    snapOsc.connect(snapFilter);
-    snapFilter.connect(snapGain);
-    snapGain.connect(ctx.destination);
-
-    snapOsc.start(now);
-    snapOsc.stop(now + 0.09);
+    sparkleOsc.start(now + 0.015);
+    sparkleOsc.stop(now + 0.38);
 }
 
 const fileInput = document.getElementById("videoFile");
