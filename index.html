@@ -281,9 +281,9 @@ let showRoiBox = false;
 const THRESHOLD = 100;
 let shares = 100;
 
-// 決め打ちの約定効果音（Web Audio API）
+// 新しい決め打ち約定効果音（「クリンッ！」＋軽快なスナップ感）
 let audioCtx = null;
-let noiseBufferCache = null;
+let snapBufferCache = null;
 
 function getAudioContext() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -297,21 +297,20 @@ function getAudioContext() {
     return audioCtx;
 }
 
-function getNoiseBuffer(ctx) {
-    if (noiseBufferCache && noiseBufferCache.sampleRate === ctx.sampleRate) {
-        return noiseBufferCache;
+function getSnapBuffer(ctx) {
+    if (snapBufferCache && snapBufferCache.sampleRate === ctx.sampleRate) {
+        return snapBufferCache;
     }
-    const length = Math.floor(ctx.sampleRate * 0.45);
+    const length = Math.floor(ctx.sampleRate * 0.12);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) {
         data[i] = Math.random() * 2 - 1;
     }
-    noiseBufferCache = buffer;
+    snapBufferCache = buffer;
     return buffer;
 }
 
-// 決め打ちの「シャイーン！」系効果音を再生する
 function playFillSound(kind = "entry") {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -319,67 +318,44 @@ function playFillSound(kind = "entry") {
     const now = ctx.currentTime;
     const isExit = kind === "exit";
 
-    // 1. 「シャッ」：高域へ駆け上がるノイズスイープ
-    const noise = ctx.createBufferSource();
-    noise.buffer = getNoiseBuffer(ctx);
+    // 1. 軽快なベル／チャイム音（G6 -> C7 / 決済時は C7 -> G6）
+    const bellOsc = ctx.createOscillator();
+    bellOsc.type = "sine";
+    const f1 = isExit ? 2093.00 : 1567.98;
+    const f2 = isExit ? 1567.98 : 2093.00;
+    bellOsc.frequency.setValueAtTime(f1, now);
+    bellOsc.frequency.setValueAtTime(f2, now + 0.055);
 
-    const sweepFilter = ctx.createBiquadFilter();
-    sweepFilter.type = "bandpass";
-    sweepFilter.frequency.setValueAtTime(1400, now);
-    sweepFilter.frequency.exponentialRampToValueAtTime(6200, now + 0.14);
-    sweepFilter.frequency.exponentialRampToValueAtTime(3200, now + 0.34);
-    sweepFilter.Q.setValueAtTime(3.2, now);
+    const bellGain = ctx.createGain();
+    bellGain.gain.setValueAtTime(0.0001, now);
+    bellGain.gain.linearRampToValueAtTime(0.26, now + 0.008);
+    bellGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
 
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.001, now);
-    noiseGain.gain.linearRampToValueAtTime(0.42, now + 0.025);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    bellOsc.connect(bellGain);
+    bellGain.connect(ctx.destination);
 
-    noise.connect(sweepFilter);
-    sweepFilter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
+    bellOsc.start(now);
+    bellOsc.stop(now + 0.25);
 
-    noise.start(now);
-    noise.stop(now + 0.36);
+    // 2. 押し始めの短い高域スナップ（「パチッ」／「クリッ」）
+    const snap = ctx.createBufferSource();
+    snap.buffer = getSnapBuffer(ctx);
 
-    // 2. 「イーン！」：メインのピッチ上昇＋澄んだ高音余韻
-    const mainOsc = ctx.createOscillator();
-    mainOsc.type = "triangle";
-    const startFreq = isExit ? 480 : 540;
-    const peakFreq = isExit ? 1960 : 2350;
-    mainOsc.frequency.setValueAtTime(startFreq, now);
-    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq, now + 0.13);
-    mainOsc.frequency.setValueAtTime(peakFreq, now + 0.14);
-    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq * 0.96, now + 0.38);
+    const hpFilter = ctx.createBiquadFilter();
+    hpFilter.type = "highpass";
+    hpFilter.frequency.setValueAtTime(2400, now);
 
-    const mainGain = ctx.createGain();
-    mainGain.gain.setValueAtTime(0.001, now);
-    mainGain.gain.linearRampToValueAtTime(0.28, now + 0.02);
-    mainGain.gain.exponentialRampToValueAtTime(0.001, now + 0.39);
+    const snapGain = ctx.createGain();
+    snapGain.gain.setValueAtTime(0.0001, now);
+    snapGain.gain.linearRampToValueAtTime(0.22, now + 0.003);
+    snapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
 
-    mainOsc.connect(mainGain);
-    mainGain.connect(ctx.destination);
+    snap.connect(hpFilter);
+    hpFilter.connect(snapGain);
+    snapGain.connect(ctx.destination);
 
-    mainOsc.start(now);
-    mainOsc.stop(now + 0.4);
-
-    // 3. キラッと光る高域ハーモニー
-    const sparkleOsc = ctx.createOscillator();
-    sparkleOsc.type = "sine";
-    sparkleOsc.frequency.setValueAtTime(startFreq * 2, now + 0.015);
-    sparkleOsc.frequency.exponentialRampToValueAtTime(peakFreq * 1.5, now + 0.15);
-    sparkleOsc.frequency.exponentialRampToValueAtTime(peakFreq * 1.48, now + 0.36);
-
-    const sparkleGain = ctx.createGain();
-    sparkleGain.gain.setValueAtTime(0.0001, now + 0.015);
-    sparkleGain.gain.linearRampToValueAtTime(0.18, now + 0.035);
-    sparkleGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.37);
-
-    sparkleOsc.connect(sparkleGain);
-    sparkleGain.connect(ctx.destination);
-
-    sparkleOsc.start(now + 0.015);
-    sparkleOsc.stop(now + 0.38);
+    snap.start(now);
+    snap.stop(now + 0.05);
 }
 
 const fileInput = document.getElementById("videoFile");
@@ -477,6 +453,7 @@ let totalProfit = 0;
 
 let positionPrice = null;
 let positionType = null;
+let lastValidPrice = null;
 let isBusy = false;
 
 fileInput.addEventListener("change", function (e) {
@@ -531,6 +508,66 @@ function extractROICanvas() {
     return roi;
 }
 
+function isReasonablePrice(price) {
+    if (!Number.isFinite(price) || price <= 0) return false;
+    const ref = positionPrice ?? lastValidPrice;
+    if (ref && ref > 0) {
+        const ratio = price / ref;
+        if (ratio < 0.3 || ratio > 3.0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 「,」と「.」の混在・誤認を整理して数値化する
+function normalizePriceText(rawText) {
+    let s = (rawText || "").replace(/[^0-9,.]/g, "");
+    if (!s) return null;
+
+    // 末尾に「,」が付いて小数点のように誤認されているケース（例: "3140,5" -> "3140.5"）
+    s = s.replace(/,(\d{1,2})$/, ".$1");
+
+    // 1. 「1,234.5」または「1,234」の千の位カンマ形式を優先抽出
+    const commaMatch = s.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?/);
+    if (commaMatch) {
+        const val = parseFloat(commaMatch[0].replace(/,/g, ""));
+        return Number.isFinite(val) ? val : null;
+    }
+
+    // 2. カンマがない場合は余計なドットを整理（複数のドットがあれば最後を小数点とみなす）
+    const dotParts = s.split(".");
+    if (dotParts.length > 2) {
+        const frac = dotParts.pop();
+        s = dotParts.join("") + "." + frac;
+    }
+
+    const plainMatch = s.match(/\d+(?:\.\d+)?/);
+    if (!plainMatch) return null;
+
+    const val = parseFloat(plainMatch[0]);
+    return Number.isFinite(val) ? val : null;
+}
+
+// 基準価格と桁が合わない場合、「.」を千の位区切り（,）と誤認した可能性を補正する
+function adjustCommaDotMistake(rawText, parsedPrice) {
+    if (isReasonablePrice(parsedPrice)) return parsedPrice;
+
+    const ref = positionPrice ?? lastValidPrice;
+    if (!ref || ref <= 0) return null;
+
+    const cleaned = (rawText || "").replace(/[^0-9,.]/g, "");
+    // 例: "3.140" や "3.140.5" のようにドットが千の位区切りになっているケース
+    if (/\d+\.\d{3}/.test(cleaned)) {
+        const asComma = normalizePriceText(cleaned.replace(/\./g, ","));
+        if (asComma !== null && isReasonablePrice(asComma)) {
+            return asComma;
+        }
+    }
+
+    return null;
+}
+
 async function readCurrentPrice() {
     const roi = extractROICanvas();
     if (!roi) {
@@ -538,26 +575,40 @@ async function readCurrentPrice() {
         return null;
     }
 
-    const result = await Tesseract.recognize(
-        roi,
-        "eng",
-        {
-            tessedit_char_whitelist: "0123456789,.",
-            tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const result = await Tesseract.recognize(
+            roi,
+            "eng",
+            {
+                tessedit_char_whitelist: "0123456789,.",
+                tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
+            }
+        );
+
+        const rawText = (result.data.text || "").trim();
+        let price = normalizePriceText(rawText);
+
+        if (price === null) {
+            console.warn(`OCR数値抽出失敗 (試行${attempt + 1}):`, rawText);
+            continue;
         }
-    );
 
-    const rawText = (result.data.text || "").trim();
-    const cleaned = rawText.replace(/[^0-9,.]/g, "");
+        if (!isReasonablePrice(price)) {
+            const corrected = adjustCommaDotMistake(rawText, price);
+            if (corrected !== null) {
+                console.warn(`OCR「, / .」誤認を補正: ${price} -> ${corrected} (raw: ${rawText})`);
+                price = corrected;
+            } else {
+                console.warn(`OCR価格が範囲外のため再試行 (試行${attempt + 1}):`, price, "raw:", rawText);
+                continue;
+            }
+        }
 
-    const match = cleaned.match(/\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?/);
-    if (!match) {
-        console.warn("OCR数値抽出失敗:", rawText);
-        return null;
+        lastValidPrice = price;
+        return price;
     }
 
-    const price = parseFloat(match[0].replace(/,/g, ""));
-    return isNaN(price) ? null : price;
+    return null;
 }
 
 function updateSummaryUI() {
