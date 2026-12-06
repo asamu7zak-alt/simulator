@@ -260,6 +260,7 @@ h1 {
 <div class="debug-area">
     <button onclick="testOCR()">OCRテスト</button>
     <button onclick="toggleRoiBox()">ROI 表示/非表示</button>
+    <button type="button" onclick="playFillSound('entry')">約定音テスト</button>
     <br>
     OCR画像
     <canvas id="debugCanvas" width="600" height="240"></canvas>
@@ -290,6 +291,49 @@ const THRESHOLD = 100;
 
 // 株数倍率（初期値100株、UIから変更可能）
 let shares = 100;
+
+// 約定効果音（Web Audio API）
+let audioCtx = null;
+
+function getAudioContext() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+    }
+    return audioCtx;
+}
+
+// HyperSBI2風の軽快な約定チャイム音を再生する
+function playFillSound(kind = "entry") {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // 新規約定は上昇系、決済約定は少し落ち着いた2音チャイム
+    const notes = kind === "exit" ? [1174.66, 880.0] : [1046.5, 1318.51];
+
+    notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.065 + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + 0.16);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.18);
+    });
+}
 
 const fileInput = document.getElementById("videoFile");
 const video = document.getElementById("video");
@@ -523,6 +567,7 @@ async function buy() {
         positionPrice = price;
         positionType = "LONG";
         statusEl.innerText = `買い保有中 (${shares}株) : ${price.toFixed(1)}`;
+        playFillSound("entry");
     } finally {
         isBusy = false;
     }
@@ -548,6 +593,7 @@ async function sell() {
         positionPrice = price;
         positionType = "SHORT";
         statusEl.innerText = `売り保有中 (${shares}株) : ${price.toFixed(1)}`;
+        playFillSound("entry");
     } finally {
         isBusy = false;
     }
@@ -603,6 +649,7 @@ async function exitTrade() {
 
         statusEl.innerText = "ポジションなし";
         updateSummaryUI();
+        playFillSound("exit");
 
         positionPrice = null;
         positionType = null;
