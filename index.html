@@ -146,12 +146,9 @@ h1 {
 }
 
 #bottomRightControls {
-    position: sticky;
+    position: absolute;
     bottom: 58px;
-    left: calc(100% - 10px);
-    float: right;
-    margin-right: 10px;
-    margin-top: -210px;
+    right: 10px;
     z-index: 999;
     display: flex;
     flex-direction: column;
@@ -452,6 +449,7 @@ const video = document.getElementById("video");
 const videoContainer = document.getElementById("videoContainer");
 const videoStage = document.getElementById("videoStage");
 const roiBox = document.getElementById("roiBox");
+const bottomRightControls = document.getElementById("bottomRightControls");
 const sharesInput = document.getElementById("sharesInput");
 
 applyVideoBrightness();
@@ -515,6 +513,9 @@ function applyCropLayout() {
     video.style.height = BASE_VIDEO_H + "px";
     video.style.transformOrigin = "top left";
     video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
+
+    // 右側のボタン・表示欄一式だけを動画の左側トリミング分（SHIFT_LEFT）左へシフト
+    bottomRightControls.style.right = (10 + SHIFT_LEFT) + "px";
 
     if (showRoiBox) {
         roiBox.style.display = "block";
