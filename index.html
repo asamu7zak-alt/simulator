@@ -101,7 +101,7 @@ h1 {
 #overlay {
     position: absolute;
     bottom: 240px;
-    left: 10px;
+    left: 200px;
     z-index: 999;
     width: fit-content;
     display: flex;
@@ -138,56 +138,14 @@ h1 {
 #bottomControls {
     position: absolute;
     bottom: 58px;
-    left: 10px;
+    left: 200px;
     z-index: 999;
     display: flex;
     align-items: flex-start;
     gap: 10px;
 }
 
-#bottomRightControls {
-    position: absolute;
-    bottom: 58px;
-    right: 10px;
-    z-index: 999;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    width: fit-content;
-}
-
-.trade-buttons-row {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 6px;
-}
-
-.trade-buttons-row button {
-    min-width: 64px;
-    height: 42px;
-    padding: 0 10px;
-    font-size: 16px;
-    font-weight: bold;
-    border: none;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.82);
-    color: white;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.trade-buttons-row button:hover {
-    background: rgba(60, 60, 60, 0.92);
-}
-
-.right-info-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-}
-
-.info-panel {
+#panel {
     padding: 8px 12px;
     background: rgba(20, 20, 20, 0.82);
     border-radius: 8px;
@@ -196,14 +154,14 @@ h1 {
     pointer-events: none;
 }
 
-.playback-buttons {
+#playbackButtons {
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
     gap: 6px;
 }
 
-.playback-buttons button {
+#playbackButtons button {
     min-width: 64px;
     height: 42px;
     padding: 0 10px;
@@ -217,11 +175,11 @@ h1 {
     white-space: nowrap;
 }
 
-.playback-buttons button:hover {
+#playbackButtons button:hover {
     background: rgba(60, 60, 60, 0.92);
 }
 
-.status-line {
+#status {
     font-size: 15px;
     font-weight: bold;
     margin-bottom: 3px;
@@ -283,46 +241,19 @@ h1 {
     </div>
 
     <div id="bottomControls">
-        <div id="panel" class="info-panel">
-            <div id="status" class="status-line js-status">ポジションなし</div>
-            <div id="lastProfit" class="js-last-profit">今回損益: ---</div>
-            <div id="lastTrade" class="js-last-trade">直近取引: ---</div>
-            <div id="total" class="js-total">累計: 0円</div>
-            <div id="winrate" class="js-winrate">勝率: 0.0%</div>
-            <div id="grossProfit" class="js-gross-profit">利益累計: 0円</div>
-            <div id="grossLoss" class="js-gross-loss">損失累計: 0円</div>
+        <div id="panel">
+            <div id="status">ポジションなし</div>
+            <div id="lastProfit">今回損益: ---</div>
+            <div id="lastTrade">直近取引: ---</div>
+            <div id="total">累計: 0円</div>
+            <div id="winrate">勝率: 0.0%</div>
+            <div id="grossProfit">利益累計: 0円</div>
+            <div id="grossLoss">損失累計: 0円</div>            
         </div>
 
-        <div id="playbackButtons" class="playback-buttons">
+        <div id="playbackButtons">
             <button onclick="playVideo()">再生</button>
             <button onclick="pauseVideo()">停止</button>
-        </div>
-    </div>
-
-    <div id="bottomRightControls">
-        <div class="trade-buttons-row">
-            <button onclick="buy()">買い</button>
-            <button onclick="sell()">売り</button>
-            <button onclick="exitTrade()">決済</button>
-            <button onclick="seekVideo(-10)">-10秒</button>
-            <button onclick="seekVideo(10)">+10秒</button>
-        </div>
-
-        <div class="right-info-row">
-            <div class="info-panel">
-                <div class="status-line js-status">ポジションなし</div>
-                <div class="js-last-profit">今回損益: ---</div>
-                <div class="js-last-trade">直近取引: ---</div>
-                <div class="js-total">累計: 0円</div>
-                <div class="js-winrate">勝率: 0.0%</div>
-                <div class="js-gross-profit">利益累計: 0円</div>
-                <div class="js-gross-loss">損失累計: 0円</div>
-            </div>
-
-            <div class="playback-buttons">
-                <button onclick="playVideo()">再生</button>
-                <button onclick="pauseVideo()">停止</button>
-            </div>
         </div>
     </div>
 </div>
@@ -351,17 +282,6 @@ let showRoiBox = false;
 const THRESHOLD = 100;
 const VIDEO_BRIGHTNESS = 1.25;
 let shares = 100;
-
-function setAllText(selector, text) {
-    document.querySelectorAll(selector).forEach(el => {
-        el.innerText = text;
-    });
-}
-
-function getCurrentStatusText() {
-    const firstStatus = document.querySelector(".js-status");
-    return firstStatus ? firstStatus.innerText : "ポジションなし";
-}
 
 function applyVideoBrightness() {
     video.style.filter = `brightness(${VIDEO_BRIGHTNESS}) contrast(1.05)`;
@@ -449,7 +369,6 @@ const video = document.getElementById("video");
 const videoContainer = document.getElementById("videoContainer");
 const videoStage = document.getElementById("videoStage");
 const roiBox = document.getElementById("roiBox");
-const bottomRightControls = document.getElementById("bottomRightControls");
 const sharesInput = document.getElementById("sharesInput");
 
 applyVideoBrightness();
@@ -513,9 +432,6 @@ function applyCropLayout() {
     video.style.height = BASE_VIDEO_H + "px";
     video.style.transformOrigin = "top left";
     video.style.transform = `scale(${ZOOM}) translateX(${-baseOffsetX}px)`;
-
-    // 右側のボタン・表示欄一式だけを動画の左側トリミング分（SHIFT_LEFT）左へシフト
-    bottomRightControls.style.right = (10 + SHIFT_LEFT) + "px";
 
     if (showRoiBox) {
         roiBox.style.display = "block";
@@ -713,37 +629,40 @@ async function readCurrentPrice() {
 }
 
 function updateSummaryUI() {
-    const totalClass = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
-    setAllText(".js-total", `累計: ${Math.round(totalProfit).toLocaleString()}円`);
-    document.querySelectorAll(".js-total").forEach(el => {
-        el.className = `js-total ${totalClass}`.trim();
-    });
+    const totalEl = document.getElementById("total");
+    const grossProfitEl = document.getElementById("grossProfit");
+    const grossLossEl = document.getElementById("grossLoss");
+    const winrateEl = document.getElementById("winrate");
 
-    setAllText(".js-gross-profit", `利益累計: ${Math.round(grossProfit).toLocaleString()}円`);
-    setAllText(".js-gross-loss", `損失累計: ${Math.round(grossLoss).toLocaleString()}円`);
+    totalEl.innerText = `累計: ${Math.round(totalProfit).toLocaleString()}円`;
+    totalEl.className = totalProfit > 0 ? "profit-pos" : totalProfit < 0 ? "profit-neg" : "";
+
+    grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
+    grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
 
     const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
-    setAllText(".js-winrate", `勝率: ${rate.toFixed(1)}%`);
+    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
 }
 
 async function buy() {
     if (isBusy) return;
     isBusy = true;
 
-    const prevStatus = getCurrentStatusText();
-    setAllText(".js-status", "買い価格を読み取り中...");
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "買い価格を読み取り中...";
 
     try {
         const price = await readCurrentPrice();
         if (price === null) {
-            setAllText(".js-status", prevStatus);
+            statusEl.innerText = prevStatus;
             alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
             return;
         }
 
         positionPrice = price;
         positionType = "LONG";
-        setAllText(".js-status", `買い保有中 (${shares}株) : ${price.toFixed(1)}`);
+        statusEl.innerText = `買い保有中 (${shares}株) : ${price.toFixed(1)}`;
         playFillSound("entry");
     } finally {
         isBusy = false;
@@ -754,20 +673,21 @@ async function sell() {
     if (isBusy) return;
     isBusy = true;
 
-    const prevStatus = getCurrentStatusText();
-    setAllText(".js-status", "売り価格を読み取り中...");
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "売り価格を読み取り中...";
 
     try {
         const price = await readCurrentPrice();
         if (price === null) {
-            setAllText(".js-status", prevStatus);
+            statusEl.innerText = prevStatus;
             alert("価格を取得できませんでした。枠位置や動画フレームを確認してください。");
             return;
         }
 
         positionPrice = price;
         positionType = "SHORT";
-        setAllText(".js-status", `売り保有中 (${shares}株) : ${price.toFixed(1)}`);
+        statusEl.innerText = `売り保有中 (${shares}株) : ${price.toFixed(1)}`;
         playFillSound("entry");
     } finally {
         isBusy = false;
@@ -783,13 +703,14 @@ async function exitTrade() {
     }
 
     isBusy = true;
-    const prevStatus = getCurrentStatusText();
-    setAllText(".js-status", "決済価格を読み取り中...");
+    const statusEl = document.getElementById("status");
+    const prevStatus = statusEl.innerText;
+    statusEl.innerText = "決済価格を読み取り中...";
 
     try {
         const exitPrice = await readCurrentPrice();
         if (exitPrice === null) {
-            setAllText(".js-status", prevStatus);
+            statusEl.innerText = prevStatus;
             alert("決済価格を取得できませんでした。枠位置や動画フレームを確認してください。");
             return;
         }
@@ -812,19 +733,15 @@ async function exitTrade() {
 
         const sideLabel = positionType === "LONG" ? "買い" : "空売り";
         const profitRounded = Math.round(profit);
-        const profitClass = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
 
-        setAllText(".js-last-profit", `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円`);
-        document.querySelectorAll(".js-last-profit").forEach(el => {
-            el.className = `js-last-profit ${profitClass}`.trim();
-        });
+        const lastProfitEl = document.getElementById("lastProfit");
+        lastProfitEl.innerText = `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円`;
+        lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
 
-        setAllText(
-            ".js-last-trade",
-            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`
-        );
+        document.getElementById("lastTrade").innerText =
+            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
 
-        setAllText(".js-status", "ポジションなし");
+        statusEl.innerText = "ポジションなし";
         updateSummaryUI();
         playFillSound("exit");
 
@@ -839,16 +756,17 @@ async function testOCR() {
     if (isBusy) return;
     isBusy = true;
 
-    setAllText(".js-status", "OCRテスト中...");
+    const statusEl = document.getElementById("status");
+    statusEl.innerText = "OCRテスト中...";
 
     try {
         const price = await readCurrentPrice();
         if (price === null) {
             alert("認識失敗");
-            setAllText(".js-status", "OCR完了: 失敗");
+            statusEl.innerText = "OCR完了: 失敗";
         } else {
             alert("認識結果: " + price);
-            setAllText(".js-status", "OCR完了: " + price);
+            statusEl.innerText = "OCR完了: " + price;
         }
     } finally {
         isBusy = false;
