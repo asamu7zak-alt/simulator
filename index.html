@@ -81,6 +81,15 @@ h1 {
     background: #525252;
 }
 
+.lot-area .reset-btn {
+    margin-left: auto;
+    background: #7f1d1d;
+}
+
+.lot-area .reset-btn:hover {
+    background: #991b1b;
+}
+
 #videoContainer {
     overflow: auto;
     position: relative;
@@ -224,6 +233,7 @@ h1 {
     <button type="button" onclick="setQuickShares(200)">200株</button>
     <button type="button" onclick="setQuickShares(500)">500株</button>
     <button type="button" onclick="setQuickShares(1000)">1000株</button>
+    <button type="button" class="reset-btn" onclick="resetStats()">成績リセット</button>
 </div>
 
 <div id="videoContainer">
@@ -246,9 +256,9 @@ h1 {
             <div id="lastProfit">今回損益: ---</div>
             <div id="lastTrade">直近取引: ---</div>
             <div id="total">累計: 0円</div>
-            <div id="winrate">勝率: 0.0%</div>
+            <div id="winrate">勝率: 0.0% (0勝0敗)</div>
             <div id="grossProfit">利益累計: 0円</div>
-            <div id="grossLoss">損失累計: 0円</div>            
+            <div id="grossLoss">損失累計: 0円</div>
         </div>
 
         <div id="playbackButtons">
@@ -277,6 +287,8 @@ const ZOOM = 4;
 const BASE_VIDEO_W = 360;
 const BASE_VIDEO_H = 200;
 const SHIFT_LEFT = 450;
+
+const MAX_MOVE_YEN = 10000;
 
 let showRoiBox = false;
 const THRESHOLD = 100;
@@ -455,8 +467,9 @@ window.addEventListener("resize", applyCropLayout);
 
 let grossProfit = 0;
 let grossLoss = 0;
-let tradeCount = 0;
 let winCount = 0;
+let lossCount = 0;
+let drawCount = 0;
 let totalProfit = 0;
 
 let positionPrice = null;
@@ -640,8 +653,36 @@ function updateSummaryUI() {
     grossProfitEl.innerText = `利益累計: ${Math.round(grossProfit).toLocaleString()}円`;
     grossLossEl.innerText = `損失累計: ${Math.round(grossLoss).toLocaleString()}円`;
 
-    const rate = tradeCount > 0 ? (winCount / tradeCount) * 100 : 0;
-    winrateEl.innerText = `勝率: ${rate.toFixed(1)}%`;
+    const decidedCount = winCount + lossCount;
+    const rate = decidedCount > 0 ? (winCount / decidedCount) * 100 : 0;
+    const drawSuffix = drawCount > 0 ? ` (同値${drawCount})` : "";
+    winrateEl.innerText = `勝率: ${rate.toFixed(1)}% (${winCount}勝${lossCount}敗)${drawSuffix}`;
+}
+
+function resetStats() {
+    if (isBusy) return;
+    if (!confirm("これまでの損益・勝率・直近取引・保有ポジションをリセットしますか？")) {
+        return;
+    }
+
+    grossProfit = 0;
+    grossLoss = 0;
+    winCount = 0;
+    lossCount = 0;
+    drawCount = 0;
+    totalProfit = 0;
+
+    positionPrice = null;
+    positionType = null;
+
+    document.getElementById("status").innerText = "ポジションなし";
+
+    const lastProfitEl = document.getElementById("lastProfit");
+    lastProfitEl.innerText = "今回損益: ---";
+    lastProfitEl.className = "";
+
+    document.getElementById("lastTrade").innerText = "直近取引: ---";
+    updateSummaryUI();
 }
 
 async function buy() {
@@ -721,15 +762,26 @@ async function exitTrade() {
 
         const profit = diff * shares;
 
+        // 誤認識対策: 決済時の値動き（損益の絶対値）が1万円を超えたら建玉も決済もキャンセル
+        if (Math.abs(profit) > MAX_MOVE_YEN) {
+            positionPrice = null;
+            positionType = null;
+            statusEl.innerText = "ポジションなし";
+            alert(`値動きが${MAX_MOVE_YEN.toLocaleString()}円を超えたため誤認識とみなし、建玉と決済をキャンセルしました。`);
+            return;
+        }
+
         if (profit > 0) {
             grossProfit += profit;
             winCount++;
-        } else {
+        } else if (profit < 0) {
             grossLoss += profit;
+            lossCount++;
+        } else {
+            drawCount++;
         }
 
         totalProfit += profit;
-        tradeCount++;
 
         const sideLabel = positionType === "LONG" ? "買い" : "空売り";
         const profitRounded = Math.round(profit);
