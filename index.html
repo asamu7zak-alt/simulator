@@ -163,6 +163,12 @@ h1 {
     pointer-events: none;
 }
 
+.pen-divider {
+    border: none;
+    border-top: 1px solid #555;
+    margin: 4px 0;
+}
+
 #playbackButtons {
     display: flex;
     flex-direction: column;
@@ -259,6 +265,9 @@ h1 {
             <div id="winrate">勝率: 0.0% (0勝0敗)</div>
             <div id="grossProfit">利益累計: 0円</div>
             <div id="grossLoss">損失累計: 0円</div>
+            <hr class="pen-divider">
+            <div id="penTotal">[-1tick後] 累計: 0円</div>
+            <div id="penWinrate">[-1tick後] 勝率: 0.0% (0勝0敗)</div>
         </div>
 
         <div id="playbackButtons">
@@ -289,6 +298,14 @@ const BASE_VIDEO_H = 200;
 const SHIFT_LEFT = 450;
 
 const MAX_MOVE_YEN = 10000;
+const PENALTY_TICKS = 1;
+
+function getTickSize(price) {
+    if (price <= 3000) return 1;
+    if (price <= 5000) return 5;
+    if (price <= 30000) return 10;
+    return 50;
+}
 
 let showRoiBox = false;
 const THRESHOLD = 100;
@@ -299,7 +316,6 @@ function applyVideoBrightness() {
     video.style.filter = `brightness(${VIDEO_BRIGHTNESS}) contrast(1.05)`;
 }
 
-// 新しい決め打ち約定効果音（「クリンッ！」＋軽快なスナップ感）
 let audioCtx = null;
 let snapBufferCache = null;
 
@@ -336,7 +352,6 @@ function playFillSound(kind = "entry") {
     const now = ctx.currentTime;
     const isExit = kind === "exit";
 
-    // 1. 軽快なベル／チャイム音（G6 -> C7 / 決済時は C7 -> G6）
     const bellOsc = ctx.createOscillator();
     bellOsc.type = "sine";
     const f1 = isExit ? 2093.00 : 1567.98;
@@ -355,7 +370,6 @@ function playFillSound(kind = "entry") {
     bellOsc.start(now);
     bellOsc.stop(now + 0.25);
 
-    // 2. 押し始めの短い高域スナップ（「パチッ」／「クリッ」）
     const snap = ctx.createBufferSource();
     snap.buffer = getSnapBuffer(ctx);
 
@@ -465,12 +479,21 @@ applyCropLayout();
 video.addEventListener("loadedmetadata", applyCropLayout);
 window.addEventListener("resize", applyCropLayout);
 
+// 生データ
 let grossProfit = 0;
 let grossLoss = 0;
 let winCount = 0;
 let lossCount = 0;
 let drawCount = 0;
 let totalProfit = 0;
+
+// 往復1ティック ペナルティ後
+let penGrossProfit = 0;
+let penGrossLoss = 0;
+let penWinCount = 0;
+let penLossCount = 0;
+let penDrawCount = 0;
+let penTotalProfit = 0;
 
 let positionPrice = null;
 let positionType = null;
@@ -544,29 +567,24 @@ function isReasonablePrice(price) {
     return true;
 }
 
-// 「,」と「.」の混在・誤認を整理して数値化する
 function normalizePriceText(rawText) {
     let s = (rawText || "").replace(/[^0-9,.]/g, "");
     if (!s) return null;
 
-    // 1. 「8,118」や「8,118.5」のような千の位カンマ形式を最優先で抽出
     const commaMatch = s.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?/);
     if (commaMatch) {
         const val = parseFloat(commaMatch[0].replace(/,/g, ""));
         return Number.isFinite(val) ? val : null;
     }
 
-    // 2. カンマがドット（.）に化けた「8.118」のような3桁小数を救済
     const dotThousandMatch = s.match(/^(\d{1,2})\.(\d{3})$/);
     if (dotThousandMatch) {
         const val = parseFloat(dotThousandMatch[1] + dotThousandMatch[2]);
         return Number.isFinite(val) ? val : null;
     }
 
-    // 3. 末尾に「,」が付いて小数点のように誤認されているケース（例: "3140,5" -> "3140.5"）
     s = s.replace(/,(\d{1,2})$/, ".$1");
 
-    // 4. 複数のドットが混ざった場合は最後を小数点とみなす
     const dotParts = s.split(".");
     if (dotParts.length > 2) {
         const frac = dotParts.pop();
@@ -580,7 +598,6 @@ function normalizePriceText(rawText) {
     return Number.isFinite(val) ? val : null;
 }
 
-// 基準価格と桁が合わない場合、「.」を千の位区切り（,）と誤認した可能性を補正する
 function adjustCommaDotMistake(rawText, parsedPrice) {
     if (isReasonablePrice(parsedPrice)) return parsedPrice;
 
@@ -657,11 +674,23 @@ function updateSummaryUI() {
     const rate = decidedCount > 0 ? (winCount / decidedCount) * 100 : 0;
     const drawSuffix = drawCount > 0 ? ` (同値${drawCount})` : "";
     winrateEl.innerText = `勝率: ${rate.toFixed(1)}% (${winCount}勝${lossCount}敗)${drawSuffix}`;
+
+    // ペナルティ後
+    const penTotalEl = document.getElementById("penTotal");
+    const penWinrateEl = document.getElementById("penWinrate");
+
+    penTotalEl.innerText = `[-1tick後] 累計: ${Math.round(penTotalProfit).toLocaleString()}円`;
+    penTotalEl.className = penTotalProfit > 0 ? "profit-pos" : penTotalProfit < 0 ? "profit-neg" : "";
+
+    const penDecided = penWinCount + penLossCount;
+    const penRate = penDecided > 0 ? (penWinCount / penDecided) * 100 : 0;
+    const penDrawSuffix = penDrawCount > 0 ? ` (同値${penDrawCount})` : "";
+    penWinrateEl.innerText = `[-1tick後] 勝率: ${penRate.toFixed(1)}% (${penWinCount}勝${penLossCount}敗)${penDrawSuffix}`;
 }
 
 function resetStats() {
     if (isBusy) return;
-    if (!confirm("これまでの損益・勝率・直近取引・保有ポジションをリセットしますか？")) {
+    if (!confirm("これまでの損益・勝率（ペナルティ後含む）・直近取引・保有ポジションをリセットしますか？")) {
         return;
     }
 
@@ -671,6 +700,13 @@ function resetStats() {
     lossCount = 0;
     drawCount = 0;
     totalProfit = 0;
+
+    penGrossProfit = 0;
+    penGrossLoss = 0;
+    penWinCount = 0;
+    penLossCount = 0;
+    penDrawCount = 0;
+    penTotalProfit = 0;
 
     positionPrice = null;
     positionType = null;
@@ -762,7 +798,6 @@ async function exitTrade() {
 
         const profit = diff * shares;
 
-        // 誤認識対策: 決済時の値動き（損益の絶対値）が1万円を超えたら建玉も決済もキャンセル
         if (Math.abs(profit) > MAX_MOVE_YEN) {
             positionPrice = null;
             positionType = null;
@@ -771,6 +806,12 @@ async function exitTrade() {
             return;
         }
 
+        // 往復1ティック ペナルティ計算
+        const tick = getTickSize(positionPrice);
+        const penaltyYen = tick * PENALTY_TICKS * shares;
+        const penProfit = profit - penaltyYen;
+
+        // 生データ集計
         if (profit > 0) {
             grossProfit += profit;
             winCount++;
@@ -780,18 +821,30 @@ async function exitTrade() {
         } else {
             drawCount++;
         }
-
         totalProfit += profit;
+
+        // ペナルティ後集計
+        if (penProfit > 0) {
+            penGrossProfit += penProfit;
+            penWinCount++;
+        } else if (penProfit < 0) {
+            penGrossLoss += penProfit;
+            penLossCount++;
+        } else {
+            penDrawCount++;
+        }
+        penTotalProfit += penProfit;
 
         const sideLabel = positionType === "LONG" ? "買い" : "空売り";
         const profitRounded = Math.round(profit);
+        const penProfitRounded = Math.round(penProfit);
 
         const lastProfitEl = document.getElementById("lastProfit");
-        lastProfitEl.innerText = `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円`;
+        lastProfitEl.innerText = `今回損益(${sideLabel} ${shares}株): ${profitRounded.toLocaleString()}円 / 後:${penProfitRounded.toLocaleString()}円`;
         lastProfitEl.className = profit > 0 ? "profit-pos" : profit < 0 ? "profit-neg" : "";
 
         document.getElementById("lastTrade").innerText =
-            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)}`;
+            `直近取引(${sideLabel}): ${positionPrice.toFixed(1)} → ${exitPrice.toFixed(1)} (1tick=${tick}円)`;
 
         statusEl.innerText = "ポジションなし";
         updateSummaryUI();
